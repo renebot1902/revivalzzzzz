@@ -2121,9 +2121,10 @@ import * as THREE from 'three';
  *  PC:    Links-Klick/Rahmen = Auswahl, Rechts-Klick = Kontext-Aktion,
  *         Rechts-/Mittel-Ziehen = Kamera, Mausrad = Zoom, WASD/Pfeile &
  *         Kanten-Scrolling, Mittelklick/Alt-Klick = Team-Ping
- *  Touch: 1 Finger ziehen = Auswahl-Lasso (oder Kamera, umschaltbar),
+ *  Touch: 1 Finger ziehen = Karte verschieben (mit Schwung),
  *         Tippen = Auswahl/Kontext-Aktion, lange drücken = Ping,
- *         2 Finger = Pinch-Zoom & Verschieben
+ *         2 Finger = Pinch-Zoom & Verschieben, Knopf „Lasso“ = nächster
+ *         Zug mit 1 Finger zeichnet ein Auswahl-Lasso
  *  Editor: 1 Finger/Linksklick = malen, 2 Finger/Rechtsklick-Ziehen = Kamera
  * Die Spiellogik bekommt nur semantische Ereignisse über this.h.*
  * ===================================================================== */
@@ -2140,7 +2141,9 @@ import * as THREE from 'three';
       this.r = renderer;
       this.mode = 'off';
       this.h = {};
-      this.touchSel = 'lasso';
+      this.touchSel = 'pan';      // 1 Finger = Karte verschieben; 'lasso' nur einmalig per Knopf
+      this.fling = null;          // Nachschwung nach dem Wischen
+      this.onLassoDone = null;
       this.edgeScroll = true;
       this.pointers = new Map();
       this.keys = new Set();
@@ -2197,6 +2200,7 @@ import * as THREE from 'three';
     _down(e) {
       if (this.mode === 'off') return;
       if (this.h.onAnyInput) this.h.onAnyInput();
+      this.fling = null;
       const [x, y] = this._pos(e);
       try { this.cv.setPointerCapture(e.pointerId); } catch (err) { /* egal */ }
       this.pointers.set(e.pointerId, { x, y, sx: x, sy: y, type: e.pointerType, t: performance.now(), button: e.button });
@@ -2276,7 +2280,7 @@ import * as THREE from 'three';
           if (g.longT) clearTimeout(g.longT);
           if (this.mode === 'editor') { if (g.paintT) clearTimeout(g.paintT); this._startPaint(g, g.x0, g.y0); const [wx, wy] = this.r.screenToWorld(x, y); if (this.h.onPaintMove) this.h.onPaintMove(wx, wy); return; }
           if (this.mode === 'game' && this.touchSel === 'lasso') { g.kind = 'lasso'; this.lasso = [[g.x0, g.y0]]; }
-          else { g.kind = 'tpan'; g.cx = this.r.cam.x; g.cy = this.r.cam.y; }
+          else { g.kind = 'tpan'; g.x0 = x; g.y0 = y; g.cx = this.r.cam.x; g.cy = this.r.cam.y; g.hist = [{ t: performance.now(), x: this.r.cam.x, y: this.r.cam.y }]; }
         }
         return;
       }
@@ -2287,6 +2291,10 @@ import * as THREE from 'three';
       }
       if (g.kind === 'tpan') {
         this.r.cam.x = g.cx - (x - g.x0) / this.r.cam.zoom; this.r.cam.y = g.cy - (y - g.y0) / this.r.cam.zoom * (this.r.panY || 1); this.r.clampCam();
+        // Verlauf der letzten ~120 ms für den Nachschwung merken
+        const now = performance.now();
+        g.hist.push({ t: now, x: this.r.cam.x, y: this.r.cam.y });
+        while (g.hist.length > 2 && now - g.hist[0].t > 120) g.hist.shift();
       }
     }
     _up(e) {
@@ -2321,7 +2329,21 @@ import * as THREE from 'three';
         case 'lasso':
           if (this.lasso && this.lasso.length > 2 && this.h.onLasso) this.h.onLasso(this.lasso.map(([sx, sy]) => this.r.screenToWorld(sx, sy)), mods);
           this.lasso = null;
+          // Lasso gilt nur für einen Zug – danach wieder Karte verschieben
+          this.touchSel = 'pan';
+          if (this.onLassoDone) this.onLassoDone();
           break;
+        case 'tpan': {
+          const hs = g.hist, a = hs[0], z = hs[hs.length - 1], now = performance.now();
+          const el = (z.t - a.t) / 1000;
+          if (hs.length > 1 && now - z.t < 100 && el > 0.02) {
+            let vx = (z.x - a.x) / el, vy = (z.y - a.y) / el;
+            const vmax = 2600 / this.r.cam.zoom, v = Math.hypot(vx, vy);
+            if (v > vmax) { vx *= vmax / v; vy *= vmax / v; }
+            if (v > 2) this.fling = { vx, vy };
+          }
+          break;
+        }
       }
       this.g = null;
     }
@@ -2362,6 +2384,14 @@ import * as THREE from 'three';
           if (ed.y < z) vy -= ramp(ed.y);
           if (ed.y > H - 1 - z) vy += ramp(H - 1 - ed.y);
         }
+      }
+      if (this.fling && this.mode !== 'off') {
+        const f = this.fling;
+        cam.x += f.vx * dt; cam.y += f.vy * dt;
+        const decay = Math.exp(-dt * 4.5);
+        f.vx *= decay; f.vy *= decay;
+        this.r.clampCam();
+        if (Math.hypot(f.vx, f.vy) < 0.3) this.fling = null;
       }
       if (vx || vy) {
         const sp = 760 / cam.zoom * dt * (k.has('ShiftLeft') || k.has('ShiftRight') ? 2 : 1);
@@ -3599,10 +3629,16 @@ import * as THREE from 'three';
       $('#h-mute').textContent = SO.Audio.muted ? '🔇' : '🔊';
       this.show('game');
       this.r.clampCam();
-      if (!this.settings.mouseHint && !(window.matchMedia && window.matchMedia('(pointer: coarse)').matches)) {
+      const touchDev = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      if (!touchDev && !this.settings.mouseHint) {
         this.settings.mouseHint = true; this.saveSettings();
         setTimeout(() => this.toast('Maus an den Bildschirmrand oder rechte Maustaste ziehen = Karte verschieben · Mausrad = Zoom', '', 7000), 900);
       }
+      if (touchDev && !this.settings.touchHint) {
+        this.settings.touchHint = true; this.saveSettings();
+        setTimeout(() => this.toast('1 Finger wischen = Karte verschieben · 2 Finger = Zoom · Einheit antippen, dann Ziel antippen', '', 7000), 900);
+      }
+      this.ctl.touchSel = 'pan'; this.ctl.fling = null; $('#q-sel').classList.remove('on');
       SO.Audio.intensity = 0.3;
       SO.Audio.startMusic('game');
       this._updatePanels(true);
@@ -3938,11 +3974,14 @@ import * as THREE from 'three';
       $('#q-fac').onclick = () => this.nextFactory();
       $('#q-ping').onclick = () => this._setPending(this.pending === 'ping' ? null : 'ping');
       $('#q-map').onclick = () => { this.mm.classList.toggle('hidden'); };
+      // Lasso-Knopf: der NÄCHSTE Zug mit 1 Finger zeichnet ein Auswahl-Lasso, danach wieder Karte verschieben
+      const lassoBtn = on => { $('#q-sel').classList.toggle('on', on); };
+      this.ctl.onLassoDone = () => lassoBtn(false);
       $('#q-sel').onclick = () => {
-        this.ctl.touchSel = this.ctl.touchSel === 'lasso' ? 'pan' : 'lasso';
-        const pan = this.ctl.touchSel === 'pan';
-        $('#q-sel').innerHTML = pan ? '<b>✋</b><span>Kamera</span>' : '<b>⬚</b><span>Lasso</span>';
-        this.toast(pan ? '1 Finger verschiebt jetzt die Kamera' : '1 Finger zieht jetzt ein Auswahl-Lasso');
+        const on = this.ctl.touchSel !== 'lasso';
+        this.ctl.touchSel = on ? 'lasso' : 'pan';
+        lassoBtn(on);
+        if (on) this.toast('Jetzt mit 1 Finger um deine Einheiten kreisen');
       };
       $('#q-radio').onclick = () => {
         const r = $('#radio');
@@ -4207,7 +4246,7 @@ import * as THREE from 'three';
       return '<table><tr><th>PC</th><th>Handy</th></tr>' +
         '<tr><td>Linksklick / Rahmen ziehen: auswählen</td><td>Einheit antippen / mit 1 Finger Lasso ziehen</td></tr>' +
         '<tr><td>Rechtsklick: bewegen, angreifen, einsteigen, kapern, reparieren</td><td>Mit Auswahl auf Ziel tippen</td></tr>' +
-        '<tr><td>Kamera nur mit der Maus: Maus an den Bildschirmrand · rechte Maustaste gedrückt ziehen · Minimap anklicken/ziehen · Mausrad: Zoom (Tastatur optional: WASD/Pfeile)</td><td>2 Finger: Zoom & Kamera · Knopf „Lasso/Kamera“ schaltet 1 Finger um</td></tr>' +
+        '<tr><td>Kamera nur mit der Maus: Maus an den Bildschirmrand · rechte Maustaste gedrückt ziehen · Minimap anklicken/ziehen · Mausrad: Zoom (Tastatur optional: WASD/Pfeile)</td><td>1 Finger wischen: Karte verschieben · 2 Finger: Zoom · Knopf „Lasso“, dann um Einheiten kreisen: Gruppe auswählen</td></tr>' +
         '<tr><td>Mittelklick / Alt+Klick / <kbd>G</kbd>: Team-Ping</td><td>Lange drücken oder Knopf „Ping“</td></tr>' +
         '<tr><td><kbd>Q</kbd> alle Einheiten · <kbd>F</kbd> nächste Fabrik · <kbd>X</kbd> Stopp · <kbd>E</kbd> aussteigen · <kbd>B</kbd> sprengen · <kbd>R</kbd> Sammelpunkt · <kbd>H</kbd> Basis · <kbd>Strg</kbd>+<kbd>1-9</kbd> Gruppe · <kbd>M</kbd> Ton · <kbd>Esc</kbd> Menü</td><td>Doppeltipp auf Einheit: alle dieses Typs · Fabrik antippen: Produktion wählen</td></tr></table>';
     },
