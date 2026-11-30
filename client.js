@@ -317,13 +317,22 @@ import * as THREE from 'three';
       this._updateCamera();
       const hw = this.W / 2 / c.zoom;
       if (hw * 2 >= W.w + 2 * m) c.x = W.w / 2; else c.x = U.clamp(c.x, hw - m, W.w - hw + m);
-      const top = this._planeHit(this.W / 2, 0, 0), bot = this._planeHit(this.W / 2, this.H, 0);
+      // Obere Leiste (Spiel/Editor) nicht über die Karte legen: Kartenrand darf bis unter die Leiste scrollen
+      const pt = this._padTop();
+      const top = this._planeHit(this.W / 2, pt, 0), bot = this._planeHit(this.W / 2, this.H, 0);
       if (top && bot) {
         const up = c.y - top[1], down = bot[1] - c.y;
         if (up + down >= W.h + 2 * m) c.y = W.h / 2 + (up - down) / 2;
         else c.y = U.clamp(c.y, up - m, W.h - down + m);
       } else c.y = U.clamp(c.y, 0, W.h);
       this._updateCamera();
+    }
+    _padTop() {
+      for (const sel of ['#hud-top', '.ed-top']) {
+        const e = document.querySelector(sel);
+        if (e && e.offsetParent) { const r = e.getBoundingClientRect(); if (r.height) return Math.min(this.H * 0.3, r.bottom + 4); }
+      }
+      return 0;
     }
     minZoom() { const W = this.world; if (!W) return 8; return Math.max(6, Math.min(this.W / (W.w + 3), this.H / ((W.h + 4) * 0.95))); }
     zoomAt(sx, sy, factor) {
@@ -2121,6 +2130,9 @@ import * as THREE from 'three';
 (function (G) {
   'use strict';
   const SO = G.SO = G.SO || {};
+  const U = SO.util;
+  // Über diesen Elementen wird nicht am Rand gescrollt (Buttons, Panels, Minimap)
+  const NO_EDGE = 'button, input, select, textarea, label, #minimap, #sel-panel, #fac-panel, .sheet, .ed-bottom, .dlg, #radio';
 
   class Controls {
     constructor(canvas, renderer) {
@@ -2133,6 +2145,7 @@ import * as THREE from 'three';
       this.pointers = new Map();
       this.keys = new Set();
       this.mouse = { x: -1, y: -1, inside: false };
+      this.edge = { x: -1, y: -1, on: false };   // Mausposition im ganzen Fenster (für Kanten-Scrolling)
       this.g = null;          // aktuelle Geste
       this.lastTap = { t: 0, x: 0, y: 0 };
       this.lasso = null; this.box = null;
@@ -2148,6 +2161,20 @@ import * as THREE from 'three';
       cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') this.mouse.inside = false; });
       cv.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') this.mouse.inside = true; });
       cv.addEventListener('contextmenu', e => e.preventDefault());
+      // Kanten-Scrolling: Position im gesamten Fenster verfolgen – auch über Leisten und Buttons
+      document.addEventListener('pointermove', e => {
+        if (e.pointerType !== 'mouse') return;
+        this.edge.x = e.clientX; this.edge.y = e.clientY;
+        this.edge.on = !(e.target && e.target.closest && e.target.closest(NO_EDGE));
+      }, { passive: true });
+      document.addEventListener('mouseout', e => {
+        if (e.relatedTarget) return;
+        // Maus hat das Fenster verlassen: am Rand „festhalten“, damit Überschießen weiter scrollt
+        const W = G.innerWidth, H = G.innerHeight;
+        this.edge.x = U.clamp(e.clientX, 0, W - 1); this.edge.y = U.clamp(e.clientY, 0, H - 1);
+        const z = 26;
+        this.edge.on = this.edge.x < z || this.edge.y < z || this.edge.x > W - z || this.edge.y > H - z;
+      });
       cv.addEventListener('wheel', e => {
         if (this.mode === 'off') return;
         e.preventDefault();
@@ -2164,7 +2191,7 @@ import * as THREE from 'three';
         if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].indexOf(e.code) >= 0) e.preventDefault();
       });
       G.addEventListener('keyup', e => this.keys.delete(e.code));
-      G.addEventListener('blur', () => { this.keys.clear(); this.pointers.clear(); this.g = null; this.lasso = null; this.box = null; });
+      G.addEventListener('blur', () => { this.keys.clear(); this.pointers.clear(); this.g = null; this.lasso = null; this.box = null; this.edge.on = false; });
     }
 
     _down(e) {
@@ -2304,6 +2331,10 @@ import * as THREE from 'three';
       if (this.g && this.g.longT) clearTimeout(this.g.longT);
       this.g = null; this.lasso = null; this.box = null;
     }
+    _overDialog() {
+      // Kein Kanten-Scrolling, solange ein Dialog/Menü offen ist
+      return !!document.querySelector('.overlay:not(.hidden)');
+    }
     _tap(sx, sy, wx, wy, mods) {
       const now = performance.now();
       const dbl = now - this.lastTap.t < 320 && Math.hypot(sx - this.lastTap.x, sy - this.lastTap.y) < 24;
@@ -2322,17 +2353,19 @@ import * as THREE from 'three';
         if (k.has('KeyS') || k.has('ArrowDown')) vy += 1;
         if (k.has('KeyA') || k.has('ArrowLeft')) vx -= 1;
         if (k.has('KeyD') || k.has('ArrowRight')) vx += 1;
-        if (this.edgeScroll && this.mouse.inside && !this.g && document.hasFocus && document.hasFocus()) {
-          const m = 14, W = this.r.W, H = this.r.H;
-          if (this.mouse.x >= 0 && this.mouse.x < m) vx -= 1;
-          if (this.mouse.x > W - m && this.mouse.x <= W) vx += 1;
-          if (this.mouse.y >= 0 && this.mouse.y < m) vy -= 1;
-          if (this.mouse.y > H - m && this.mouse.y <= H) vy += 1;
+        const ed = this.edge;
+        if (this.edgeScroll && ed.on && (!this.g || this.g.kind === 'mleft') && !this._overDialog() && (!document.hasFocus || document.hasFocus())) {
+          const z = 26, W = G.innerWidth, H = G.innerHeight;
+          const ramp = d => 1 + U.clamp((z - d) / z, 0, 1) * 1.2;   // je näher am Rand, desto schneller
+          if (ed.x < z) vx -= ramp(ed.x);
+          if (ed.x > W - 1 - z) vx += ramp(W - 1 - ed.x);
+          if (ed.y < z) vy -= ramp(ed.y);
+          if (ed.y > H - 1 - z) vy += ramp(H - 1 - ed.y);
         }
       }
       if (vx || vy) {
         const sp = 760 / cam.zoom * dt * (k.has('ShiftLeft') || k.has('ShiftRight') ? 2 : 1);
-        cam.x += vx * sp; cam.y += vy * sp;
+        cam.x += vx * sp; cam.y += vy * sp * (this.r.panY || 1);
         this.r.clampCam();
       }
     }
@@ -3565,6 +3598,11 @@ import * as THREE from 'three';
       $('#pz-quit').textContent = sess.kind === 'online' ? 'Spiel verlassen' : 'Aufgeben & Menü';
       $('#h-mute').textContent = SO.Audio.muted ? '🔇' : '🔊';
       this.show('game');
+      this.r.clampCam();
+      if (!this.settings.mouseHint && !(window.matchMedia && window.matchMedia('(pointer: coarse)').matches)) {
+        this.settings.mouseHint = true; this.saveSettings();
+        setTimeout(() => this.toast('Maus an den Bildschirmrand oder rechte Maustaste ziehen = Karte verschieben · Mausrad = Zoom', '', 7000), 900);
+      }
       SO.Audio.intensity = 0.3;
       SO.Audio.startMusic('game');
       this._updatePanels(true);
@@ -4169,7 +4207,7 @@ import * as THREE from 'three';
       return '<table><tr><th>PC</th><th>Handy</th></tr>' +
         '<tr><td>Linksklick / Rahmen ziehen: auswählen</td><td>Einheit antippen / mit 1 Finger Lasso ziehen</td></tr>' +
         '<tr><td>Rechtsklick: bewegen, angreifen, einsteigen, kapern, reparieren</td><td>Mit Auswahl auf Ziel tippen</td></tr>' +
-        '<tr><td>Mausrad: Zoom · WASD/Pfeile/Bildschirmrand: Kamera · Rechts-Ziehen: Kamera</td><td>2 Finger: Zoom & Kamera · Knopf „Lasso/Kamera“ schaltet 1 Finger um</td></tr>' +
+        '<tr><td>Kamera nur mit der Maus: Maus an den Bildschirmrand · rechte Maustaste gedrückt ziehen · Minimap anklicken/ziehen · Mausrad: Zoom (Tastatur optional: WASD/Pfeile)</td><td>2 Finger: Zoom & Kamera · Knopf „Lasso/Kamera“ schaltet 1 Finger um</td></tr>' +
         '<tr><td>Mittelklick / Alt+Klick / <kbd>G</kbd>: Team-Ping</td><td>Lange drücken oder Knopf „Ping“</td></tr>' +
         '<tr><td><kbd>Q</kbd> alle Einheiten · <kbd>F</kbd> nächste Fabrik · <kbd>X</kbd> Stopp · <kbd>E</kbd> aussteigen · <kbd>B</kbd> sprengen · <kbd>R</kbd> Sammelpunkt · <kbd>H</kbd> Basis · <kbd>Strg</kbd>+<kbd>1-9</kbd> Gruppe · <kbd>M</kbd> Ton · <kbd>Esc</kbd> Menü</td><td>Doppeltipp auf Einheit: alle dieses Typs · Fabrik antippen: Produktion wählen</td></tr></table>';
     },

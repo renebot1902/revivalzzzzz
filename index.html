@@ -140,31 +140,32 @@ kbd { background: #1f2c3d; border: 1px solid #3b4d63; border-bottom-width: 2px; 
 /* ------------------------------ HUD ------------------------------ */
 #hud { position: absolute; inset: 0; pointer-events: none; }
 #hud > * { pointer-events: auto; }
-#hud-top { position: absolute; top: calc(6px + var(--safe-t)); left: calc(8px + var(--safe-l)); right: calc(8px + var(--safe-r)); display: flex; align-items: center; gap: 10px;
-  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 5px 8px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+#hud-top { position: absolute; top: calc(5px + var(--safe-t)); left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 16px - var(--safe-l) - var(--safe-r))); display: flex; align-items: center; gap: 8px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 3px 6px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 .score { display: flex; align-items: center; gap: 8px; flex: 1; max-width: 380px; }
-.sc { font-weight: 900; font-size: 18px; min-width: 24px; text-align: center; }
+.sc { font-weight: 900; font-size: 16px; min-width: 22px; text-align: center; }
 .sc-b { color: var(--blue-l); } .sc-r { color: var(--red-l); }
-.sbar { flex: 1; height: 10px; border-radius: 6px; background: rgba(255, 255, 255, 0.12); position: relative; overflow: hidden; }
+.sbar { flex: 1; height: 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.12); position: relative; overflow: hidden; }
 .sbar i { position: absolute; top: 0; bottom: 0; transition: width .3s; }
 .sbar .b { left: 0; background: linear-gradient(90deg, #155fae, #2f9bff); } .sbar .r { right: 0; background: linear-gradient(90deg, #ff4257, #a91d2e); }
-.mid { display: flex; flex-direction: column; align-items: center; font-size: 12px; line-height: 1.15; min-width: 90px; }
-#h-time { font-weight: 800; font-size: 16px; font-variant-numeric: tabular-nums; }
+.mid { display: flex; flex-direction: column; align-items: center; font-size: 11px; line-height: 1.1; min-width: 84px; }
+#h-time { font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; }
 .prod { color: var(--accent2); }
-.hbtns { display: flex; gap: 6px; } .hbtns button { min-width: 40px; min-height: 38px; padding: 4px 8px; }
-.banner { position: absolute; top: calc(58px + var(--safe-t)); left: 50%; transform: translateX(-50%); background: rgba(255, 210, 74, 0.95); color: #1d1606; font-weight: 800;
+.hbtns { display: flex; gap: 5px; } .hbtns button { min-width: 34px; min-height: 32px; padding: 2px 7px; border-radius: 9px; }
+@media (pointer: coarse) { .hbtns button { min-width: 38px; min-height: 36px; } }
+.banner { position: absolute; top: calc(50px + var(--safe-t)); left: 50%; transform: translateX(-50%); background: rgba(255, 210, 74, 0.95); color: #1d1606; font-weight: 800;
   padding: 6px 16px; border-radius: 99px; font-size: 14px; pointer-events: none !important; box-shadow: 0 6px 20px rgba(0, 0, 0, .35); white-space: nowrap; }
-#minimap { position: absolute; top: calc(60px + var(--safe-t)); left: calc(8px + var(--safe-l)); width: 180px; height: 135px; border-radius: 12px; border: 1px solid var(--line);
+#minimap { position: absolute; top: calc(50px + var(--safe-t)); left: calc(8px + var(--safe-l)); width: 180px; height: 135px; border-radius: 12px; border: 1px solid var(--line);
   background: #0b121a; box-shadow: 0 8px 20px rgba(0, 0, 0, .35); touch-action: none; }
-#toasts { position: absolute; top: calc(60px + var(--safe-t)); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none !important; width: min(92vw, 520px); }
+#toasts { position: absolute; top: calc(50px + var(--safe-t)); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none !important; width: min(92vw, 520px); }
 .toast { background: rgba(10, 16, 26, 0.88); border: 1px solid var(--line); padding: 7px 14px; border-radius: 99px; font-size: 14px; font-weight: 600; animation: tin .2s ease-out; text-align: center; }
 .toast.t0 { border-color: var(--blue); } .toast.t1 { border-color: var(--red); } .toast.warn { border-color: var(--gold); color: #fff1c1; }
 @keyframes tin { from { transform: translateY(-8px); opacity: 0; } to { transform: none; opacity: 1; } }
-#quick { position: absolute; right: calc(8px + var(--safe-r)); top: calc(60px + var(--safe-t)); display: flex; flex-direction: column; gap: 8px; }
+#quick { position: absolute; right: calc(8px + var(--safe-r)); top: calc(50px + var(--safe-t)); display: flex; flex-direction: column; gap: 8px; }
 #quick button { width: 64px; min-height: 58px; padding: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--panel); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 #quick b { font-size: 20px; line-height: 1; } #quick span { font-size: 11px; color: var(--muted); margin-top: 2px; }
 #quick button.on { border-color: var(--gold); background: rgba(255, 210, 74, 0.18); }
-#radio { position: absolute; right: calc(80px + var(--safe-r)); top: calc(60px + var(--safe-t)); display: grid; gap: 6px; background: var(--panel); padding: 8px; border-radius: 14px; border: 1px solid var(--line); }
+#radio { position: absolute; right: calc(80px + var(--safe-r)); top: calc(50px + var(--safe-t)); display: grid; gap: 6px; background: var(--panel); padding: 8px; border-radius: 14px; border: 1px solid var(--line); }
 #radio button { min-width: 170px; text-align: left; }
 #sel-panel, #fac-panel { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(8px + var(--safe-b)); width: min(760px, calc(100vw - 16px));
   background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 8px 10px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 -6px 30px rgba(0, 0, 0, .35); }
@@ -245,6 +246,10 @@ kbd { background: #1f2c3d; border: 1px solid #3b4d63; border-bottom-width: 2px; 
 @media (pointer: coarse) { .touch-only { display: flex !important; } }
 
 /* ------------------------------ Responsiv ------------------------------ */
+@media (min-width: 1000px) {
+  #minimap, #quick { top: calc(6px + var(--safe-t)); }
+  #radio { top: calc(6px + var(--safe-t)); }
+}
 @media (max-width: 720px) {
   .lobby-grid { grid-template-columns: 1fr; }
   .brief-top { grid-template-columns: 1fr; }
