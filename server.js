@@ -55,6 +55,82 @@ app.get(Object.keys(FILES), (req, res) => {
   res.end(f.raw);
 });
 app.get('/health', (req, res) => res.json({ ok: true, version: C.VERSION, rooms: rooms.size, clients: clients.size, uptime: Math.round(process.uptime()) }));
+
+/* ------------------- Besucher-Zähler (nur für den Betreiber) -------------------
+ * Zählt pro Tag (Wiener Zeit): Spiel geöffnet, verschiedene Geräte, gestartete
+ * Solo-/Online-Partien. Keine IP-Adressen, nur eine zufällige Geräte-ID.
+ * Ansehen: /stats?key=<STATS_KEY>   (STATS_KEY als Railway-Variable setzen)
+ * Speicherort: /data (Railway-Volume) – sonst im App-Ordner (geht bei Redeploy verloren).
+ * ------------------------------------------------------------------------------ */
+const STATS_KEY = process.env.STATS_KEY || '';
+const STATS_DIR = process.env.STATS_DIR || (fs.existsSync('/data') ? '/data' : __dirname);
+const STATS_FILE = path.join(STATS_DIR, 'so-stats.json');
+let stats = { days: {}, devDay: '', devs: [] };
+try { stats = Object.assign(stats, JSON.parse(fs.readFileSync(STATS_FILE, 'utf8'))); } catch (e) { /* neu */ }
+let devSet = new Set(stats.devs || []), statsDirty = false;
+const viennaDay = (d) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Vienna' }).format(d || new Date());
+function statDay() {
+  const d = viennaDay();
+  if (stats.devDay !== d) { stats.devDay = d; devSet = new Set(); }
+  return stats.days[d] || (stats.days[d] = { opens: 0, devices: 0, solo: 0, online: 0, editor: 0 });
+}
+function saveStats() {
+  if (!statsDirty) return;
+  statsDirty = false;
+  stats.devs = [...devSet];
+  // nur die letzten 400 Tage behalten
+  const keys = Object.keys(stats.days).sort();
+  while (keys.length > 400) delete stats.days[keys.shift()];
+  fs.writeFile(STATS_FILE, JSON.stringify(stats), err => { if (err) console.error('Statistik speichern fehlgeschlagen:', err.message); });
+}
+setInterval(saveStats, 20000).unref();
+process.on('SIGTERM', () => { saveStats(); setTimeout(() => process.exit(0), 300); });
+const hitRate = new Map();
+app.post('/api/hit', express.json({ limit: '2kb' }), (req, res) => {
+  res.status(204).end();
+  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+  const now = Date.now(), r = hitRate.get(ip) || { t: now, n: 0 };
+  if (now - r.t > 60000) { r.t = now; r.n = 0; }
+  if (++r.n > 30) return;
+  hitRate.set(ip, r);
+  const b = req.body || {}, day = statDay();
+  const dev = typeof b.d === 'string' ? b.d.slice(0, 40) : '';
+  if (b.k === 'open') {
+    day.opens++;
+    if (dev && !devSet.has(dev)) { devSet.add(dev); day.devices = devSet.size; }
+  } else if (b.k === 'game') {
+    if (b.m === 'online') day.online++; else if (b.m === 'editor') day.editor++; else day.solo++;
+  } else return;
+  statsDirty = true;
+});
+setInterval(() => { const now = Date.now(); for (const [k, v] of hitRate) if (now - v.t > 120000) hitRate.delete(k); }, 60000).unref();
+app.get('/stats', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Robots-Tag', 'noindex');
+  if (!STATS_KEY || req.query.key !== STATS_KEY) return res.status(404).send('Nicht gefunden');
+  statDay();
+  const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const keys = Object.keys(stats.days).sort().reverse();
+  const sum = (k, n) => keys.slice(0, n).reduce((a, d) => a + (stats.days[d][k] || 0), 0);
+  const fmt = d => { const [y, m, dd] = d.split('-'); const wd = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][new Date(d + 'T12:00:00Z').getUTCDay()]; return wd + ' ' + dd + '.' + m + '.' + y; };
+  const today = viennaDay(), t = stats.days[today] || {};
+  const rows = keys.slice(0, 60).map(d => { const x = stats.days[d]; return '<tr' + (d === today ? ' class="td"' : '') + '><td>' + fmt(d) + '</td><td>' + (x.opens || 0) + '</td><td>' + (x.devices || 0) + '</td><td>' + (x.solo || 0) + '</td><td>' + (x.online || 0) + '</td></tr>'; }).join('');
+  let online = 0; for (const c of clients.values()) if (c.ws && c.ws.readyState === WebSocket.OPEN) online++;
+  res.type('html').send('<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">' +
+    '<title>SECTOR OVERRIDE – Statistik</title><style>body{margin:0;background:#0c1420;color:#eef4fb;font:15px system-ui,sans-serif;padding:16px}h1{font-size:20px;margin:0 0 4px}.m{color:#9fb0c4;font-size:13px}' +
+    '.cards{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}.c{background:#16233a;border:1px solid #23344f;border-radius:12px;padding:10px 14px;min-width:120px}.c b{display:block;font-size:26px}' +
+    'table{border-collapse:collapse;width:100%;max-width:620px}th,td{text-align:right;padding:7px 8px;border-bottom:1px solid #1d2b42}th:first-child,td:first-child{text-align:left}th{color:#9fb0c4;font-weight:600;font-size:13px}tr.td td{color:#7dffb0;font-weight:700}' +
+    'button{font:inherit;color:#eef4fb;background:#1b2a44;border:1px solid #2b4266;border-radius:10px;padding:8px 12px;margin-top:14px;cursor:pointer}</style></head><body>' +
+    '<h1>SECTOR OVERRIDE – Statistik</h1><div class="m">Stand ' + esc(new Date().toLocaleString('de-AT', { timeZone: 'Europe/Vienna' })) + ' · Version ' + esc(C.VERSION) + '</div>' +
+    '<div class="cards"><div class="c">Heute geöffnet<b>' + (t.opens || 0) + '</b></div><div class="c">Heute Geräte<b>' + (t.devices || 0) + '</b></div><div class="c">Heute Partien<b>' + ((t.solo || 0) + (t.online || 0)) + '</b></div>' +
+    '<div class="c">Gerade online<b>' + online + '</b></div><div class="c">Offene Räume<b>' + rooms.size + '</b></div><div class="c">7 Tage geöffnet<b>' + sum('opens', 7) + '</b></div><div class="c">30 Tage geöffnet<b>' + sum('opens', 30) + '</b></div></div>' +
+    '<table><tr><th>Tag</th><th>Geöffnet</th><th>Geräte</th><th>Solo-Partien</th><th>Online-Partien</th></tr>' + (rows || '<tr><td colspan="5">Noch keine Daten</td></tr>') + '</table>' +
+    '<p class="m">„Geöffnet“ zählt jedes Laden der Seite, „Geräte“ verschiedene Handys/PCs pro Tag. Online-Partien werden pro Spieler gezählt.' +
+    (STATS_DIR === '/data' ? '' : ' <b style="color:#ffd24a">Hinweis: Kein dauerhafter Speicher eingerichtet – Zahlen gehen bei einem Neustart verloren.</b>') + '</p>' +
+    '<button id="me">Dieses Gerät nicht mitzählen</button> <span class="m" id="st"></span>' +
+    '<script>var b=document.getElementById("me"),st=document.getElementById("st");function u(){var on=localStorage.getItem("so_nocount")==="1";b.textContent=on?"Dieses Gerät wieder mitzählen":"Dieses Gerät nicht mitzählen";st.textContent=on?"Dieses Gerät wird nicht gezählt.":"";}' +
+    'b.onclick=function(){if(localStorage.getItem("so_nocount")==="1")localStorage.removeItem("so_nocount");else localStorage.setItem("so_nocount","1");u();};u();</script></body></html>');
+});
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 400 * 1024 });
 

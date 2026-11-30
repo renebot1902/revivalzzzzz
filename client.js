@@ -35,6 +35,9 @@ import * as THREE from 'three';
     zitadelle: { grass: ['#9ca5ae', '#8f98a1', '#aab2ba'], dirt: '#7f8790', sand: '#bcc2c8', bed: '#56666f', bedDeep: '#1f2f3c', rockTop: '#646c78', rockSide: '#4a515c', road: '#727a84', road2: '#5e656e', roadLine: '#7fd8ff', swamp: '#6b7b71', puddle: '#3a4846', water: '#2f7aa0', shallow: '#4f9ec0', deep: '#123754', foam: '#e2f3ff', bridge: '#a5b0bd', bridgeDark: '#6d7783', bg: '#0d1117', skirt: '#2c3139', sky: 0xd4dce6, hemiG: 0x555d66, sun: 0xf3f6ff, tree: 0x5d7a6a, tree2: 0x4d6a5a, bush: 0x6a7a70 }
   };
   SO.PALETTES = PAL;
+  // Gut unterscheidbare Sektor-Farben für den Editor (bewusst ohne Grüntöne)
+  SO.SECTOR_COLORS = ['#ffcc33', '#ff6b6b', '#4dabf7', '#b197fc', '#ff922b', '#22d3ee', '#f783ac', '#f1f3f5', '#7950f2', '#e599f7', '#fd7e14', '#c9a227'];
+  SO.sectorColor = id => id ? SO.SECTOR_COLORS[(id - 1) % 12] : '#333333';
   const isWaterish = t => t === T.WATER || t === T.BRIDGE || t === T.BROKEN;
   const isLandT = t => t === T.GRASS || t === T.ROAD || t === T.SWAMP;
   function tc(team, k) {
@@ -595,7 +598,7 @@ import * as THREE from 'three';
       return B;
     }
     _paintGround(x0, y0, x1, y1) {
-      const W = this.world, P = this.pal, S = this.texS, w = W.w, h = W.h, ter = W.terrain;
+      const W = this.world, P = this.pal, S = this.texS, w = W.w, h = W.h, ter = W.terrain, plain = W.decor === false;
       const c = this.texCv.getContext('2d');
       const H2 = U.hash2;
       const at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h) ? -1 : ter[y * w + x];
@@ -618,8 +621,11 @@ import * as THREE from 'three';
         else if (t === T.SWAMP) cc = cSw;
         else {
           const n = noise2(px * 0.09, py * 0.09, 11), n2 = noise2(px * 0.31, py * 0.31, 13);
-          cc = n < 0.4 ? mix(cG[1], cG[0], n / 0.4) : mix(cG[0], cG[2], (n - 0.4) / 0.6);
-          cc = mix(cc, cDirt, Math.max(0, n2 - 0.72) * 0.9);
+          if (plain) cc = cG[0];
+          else {
+            cc = n < 0.4 ? mix(cG[1], cG[0], n / 0.4) : mix(cG[0], cG[2], (n - 0.4) / 0.6);
+            cc = mix(cc, cDirt, Math.max(0, n2 - 0.72) * 0.9);
+          }
           if (t === T.ROAD) cc = mix(cc, cRoad, 0.15);
           // Strand neben Wasser (halbe Tiles)
           const sx = px & 1 ? 1 : -1, sy = py & 1 ? 1 : -1;
@@ -637,7 +643,7 @@ import * as THREE from 'three';
       c.save();
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.globalCompositeOperation = 'overlay';
-      c.globalAlpha = 0.32;
+      c.globalAlpha = plain ? 0.14 : 0.32;
       const gp = c.createPattern(this._grain, 'repeat');
       c.fillStyle = gp;
       c.fillRect(x0 * S, y0 * S, (x1 - x0 + 1) * S, (y1 - y0 + 1) * S);
@@ -645,7 +651,7 @@ import * as THREE from 'three';
       const yy0 = Math.max(0, y0 - 1), yy1 = Math.min(h - 1, y1 + 1), xx0 = Math.max(0, x0 - 1), xx1 = Math.min(w - 1, x1 + 1);
       // 3) Gras-/Bodendetails
       const biome = W.biome;
-      if (this.quality === 'high') {
+      if (this.quality === 'high' && !plain) {
         const dark = biome === 'canyon' ? 'rgba(120,80,40,0.22)' : biome === 'zitadelle' ? 'rgba(40,50,60,0.18)' : 'rgba(30,60,20,0.28)';
         const light = biome === 'canyon' ? 'rgba(255,235,190,0.18)' : biome === 'zitadelle' ? 'rgba(255,255,255,0.14)' : 'rgba(210,240,150,0.22)';
         for (const [colr, seed] of [[dark, 21], [light, 22]]) {
@@ -670,7 +676,7 @@ import * as THREE from 'three';
         c.beginPath();
         for (let y = yy0 - (yy0 % 2); y <= yy1; y += 2) for (let x = xx0 - (xx0 % 2); x <= xx1; x += 2) if (ter[y * w + x] === T.GRASS) c.rect(x + 0.03, y + 0.03, 1.94, 1.94);
         c.stroke();
-        for (let y = yy0 - (yy0 % 2); y <= yy1; y += 2) for (let x = xx0 - (xx0 % 2); x <= xx1; x += 2) if (ter[y * w + x] === T.GRASS) { const r = H2(x, y, 31); if (r < 0.3) { c.fillStyle = r < 0.15 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.035)'; c.fillRect(x + 0.05, y + 0.05, 1.9, 1.9); } }
+        for (let y = yy0 - (yy0 % 2); y <= yy1; y += 2) for (let x = xx0 - (xx0 % 2); x <= xx1; x += 2) if (ter[y * w + x] === T.GRASS) { const r = H2(x, y, 31); if (!plain && r < 0.3) { c.fillStyle = r < 0.15 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.035)'; c.fillRect(x + 0.05, y + 0.05, 1.9, 1.9); } }
       }
       // 4) Sumpf
       for (let y = yy0; y <= yy1; y++) for (let x = xx0; x <= xx1; x++) {
@@ -713,7 +719,7 @@ import * as THREE from 'three';
       }
       c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
       // 7) Deko-Details am Boden
-      for (let y = yy0; y <= yy1; y++) for (let x = xx0; x <= xx1; x++) {
+      if (!plain) for (let y = yy0; y <= yy1; y++) for (let x = xx0; x <= xx1; x++) {
         if (ter[y * w + x] !== T.GRASS) continue;
         const r = H2(x, y, 95), px = x + 0.2 + H2(x, y, 96) * 0.6, py = y + 0.2 + H2(x, y, 97) * 0.6;
         if (biome === 'delta' && r < 0.06) { c.fillStyle = ['#f3e27a', '#ffffff', '#e9a3c4'][(H2(x, y, 98) * 3) | 0]; c.globalAlpha = 0.7; for (let k = 0; k < 4; k++) c.fillRect(px + (H2(x, k, 99) - 0.5) * 0.3, py + (H2(k, y, 99) - 0.5) * 0.3, 0.035, 0.035); c.globalAlpha = 1; }
@@ -756,7 +762,7 @@ import * as THREE from 'three';
           'void main(){',
           '  vec2 p = vW.xz; float e = 0.05;',
           '  float h0 = hgt(p), hx = hgt(p+vec2(e,0.0)), hz = hgt(p+vec2(0.0,e));',
-          '  vec3 n = normalize(vec3(-(hx-h0)/e*0.06, 1.0, -(hz-h0)/e*0.06));',
+          '  vec3 n = normalize(vec3(-(hx-h0)/e*0.035, 1.0, -(hz-h0)/e*0.035));',
           '  float d = texture2D(uDepth, vW.xz / uSize).r;',
           '  vec3 V = normalize(cameraPosition - vW);',
           '  vec3 c = mix(uShallow, uDeep, smoothstep(0.15, 0.85, d));',
@@ -764,11 +770,11 @@ import * as THREE from 'three';
           '  c *= dif;',
           '  float fr = pow(1.0 - max(dot(n, V), 0.0), 3.0);',
           '  c = mix(c, uSky, fr*0.45);',
-          '  float sp = pow(max(dot(reflect(-uSun, n), V), 0.0), 90.0);',
-          '  c += uSunCol * sp * 0.9;',
+          '  float sp = pow(max(dot(reflect(-uSun, n), V), 0.0), 160.0);',
+          '  c += uSunCol * sp * 0.35;',
           '  float fn = vnoise(p*2.2 + vec2(uTime*0.25, -uTime*0.18));',
-          '  float band = smoothstep(0.175, 0.128, d);',
-          '  float foam = band * (0.55 + 0.45*sin(uTime*1.3 - d*70.0 + fn*4.0)) * 0.6;',
+          '  float band = smoothstep(0.155, 0.127, d);',
+          '  float foam = band * (0.7 + 0.3*sin(uTime*1.2 + fn*5.0)) * 0.55;',
           '  c = mix(c, uFoam, clamp(foam, 0.0, 1.0)*0.7);',
           '  float a = mix(0.5, 0.9, smoothstep(0.1, 0.6, d));',
           '  a = max(a, clamp(foam,0.0,1.0)*0.8);',
@@ -799,7 +805,7 @@ import * as THREE from 'three';
         const i = y * w + x, t = ter[i];
         if (t === T.ROCK) { if (H2(x, y, 201) < 0.32) pts.rock.push([x + 0.2 + H2(x, y, 202) * 0.6, y + 0.2 + H2(x, y, 203) * 0.6, 0.18 + H2(x, y, 204) * 0.22, H2(x, y, 205)]); continue; }
         if (t === T.SWAMP) { if (H2(x, y, 220) < 0.5 && !(blocked && blocked[i])) pts.reed.push([x + 0.2 + H2(x, y, 221) * 0.6, y + 0.2 + H2(x, y, 222) * 0.6, 0.7 + H2(x, y, 223) * 0.6, H2(x, y, 224)]); continue; }
-        if (t !== T.GRASS || (blocked && blocked[i])) continue;
+        if (t !== T.GRASS || (blocked && blocked[i]) || W.decor === false) continue;
         if (near(x, y, 1, (tt, ii) => tt === T.ROAD || tt === T.BRIDGE || (blocked && blocked[ii]))) continue;
         if (flags.some(f => Math.hypot(f.x - x - 0.5, f.y - y - 0.5) < 2.6)) continue;
         const r = H2(x, y, 210);
@@ -863,7 +869,8 @@ import * as THREE from 'three';
     }
 
     /* ---------- Sektor-Overlay ---------- */
-    _paintSectors(editor) {
+    _paintSectors(mode) {
+      const editor = mode !== 'game', fill = mode !== 'edit';
       const W = this.world, w = W.w, h = W.h, so = W.sectorOf, ss = this.secS;
       const c = this.secCv.getContext('2d');
       c.setTransform(1, 0, 0, 1, 0, 0);
@@ -877,9 +884,10 @@ import * as THREE from 'three';
       const rgb = {};
       for (const s of list) {
         let cc = null, a = 0;
-        if (s.team >= 0) { cc = col(SO.TEAMS[s.team].color); a = editor ? 0.2 : (W.biome === 'zitadelle' ? 0.055 : 0.07); }
-        else if (editor) { cc = new THREE.Color().setHSL((s.id * 47 % 360) / 360, 0.65, 0.6); a = 0.2; }
-        if (cc) rgb[s.id] = [cc.r * 255, cc.g * 255, cc.b * 255, a * 255];
+        if (!fill) continue;
+        if (s.team >= 0 && !editor) { cc = hexRGB(SO.TEAMS[s.team].color); a = W.biome === 'zitadelle' ? 0.055 : 0.07; }
+        else if (editor) { cc = hexRGB(s.isHQ && s.team >= 0 ? SO.TEAMS[s.team].color : SO.sectorColor(s.id)); a = 0.3; }
+        if (cc) rgb[s.id] = [cc[0], cc[1], cc[2], a * 255];
       }
       for (let i = 0; i < w * h; i++) { const v = rgb[so[i]]; if (!v) continue; img.data[i * 4] = v[0]; img.data[i * 4 + 1] = v[1]; img.data[i * 4 + 2] = v[2]; img.data[i * 4 + 3] = v[3]; }
       lc.putImageData(img, 0, 0);
@@ -931,7 +939,7 @@ import * as THREE from 'three';
           }
         }
         if (editor) {
-          c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 0.07; c.stroke(strong);
+          c.strokeStyle = fill ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.28)'; c.lineWidth = fill ? 0.08 : 0.045; c.stroke(strong);
         } else if (own >= 0) {
           const T0 = SO.TEAMS[own];
           if (nStrong) {
@@ -1513,8 +1521,9 @@ import * as THREE from 'three';
       // Welt-Änderungen
       if ((W.terrainVersion || 0) !== this._tv) { this._tv = W.terrainVersion || 0; this._bridgeDirty = true; }
       if (this._dirty && (!this._dirtyT || performance.now() - this._dirtyT > 120)) { const d = this._dirty; this._dirty = null; this._dirtyT = performance.now(); this._updateTerrainRegion(d[0], d[1], d[2], d[3]); }
-      const secSig = (W.sectorVersion || 0) + '|' + (W.sectorList || []).map(s => s.team).join(',') + '|' + (o.editor ? 'e' : 'g');
-      if (secSig !== this._sv) { this._sv = secSig; this._paintSectors(!!o.editor); }
+      const secMode = o.editor ? (o.editor === 'sec' ? 'sec' : 'edit') : 'game';
+      const secSig = (W.sectorVersion || 0) + '|' + (W.sectorList || []).map(s => s.team).join(',') + '|' + secMode;
+      if (secSig !== this._sv) { this._sv = secSig; this._paintSectors(secMode); }
       this._syncObjects();
       this._updateCamera();
       this._computeView();
@@ -1837,6 +1846,11 @@ import * as THREE from 'three';
       for (let k = 2; k < p.length; k += 2) path.lineTo(p[k], p[k + 1]);
       path.closePath();
     }
+  }
+  function hexRGB(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
+  function hsl2rgb(h, s, l) {
+    const f = n => { const k = (n + h * 12) % 12, a = s * Math.min(l, 1 - l); return 255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))); };
+    return [f(0), f(8), f(4)];
   }
   function smooth(a, b, x) { const t = U.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
   function noise2(x, y, seed) {
@@ -2313,7 +2327,7 @@ import * as THREE from 'three';
         case 'mpan':
           if (!g.moved) {
             if (g.ping && this.h.onPing) this.h.onPing(wx, wy);
-            else if (g.context && this.h.onContext) this.h.onContext(wx, wy, { shift: g.shift, ctrl: g.ctrl, touch: false });
+            else if (g.context && this.h.onContext) this.h.onContext(wx, wy, { shift: g.shift, ctrl: g.ctrl, touch: false, sx: x, sy: y });
           }
           break;
         case 'mleft':
@@ -2361,7 +2375,7 @@ import * as THREE from 'three';
       const now = performance.now();
       const dbl = now - this.lastTap.t < 320 && Math.hypot(sx - this.lastTap.x, sy - this.lastTap.y) < 24;
       this.lastTap = { t: dbl ? 0 : now, x: sx, y: sy };
-      mods.double = dbl;
+      mods.double = dbl; mods.sx = sx; mods.sy = sy;
       if (this.h.onTap) this.h.onTap(wx, wy, mods);
     }
 
@@ -2433,7 +2447,7 @@ import * as THREE from 'three';
   const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const TCH = { g: T.GRASS, w: T.WATER, r: T.ROCK, s: T.ROAD, m: T.SWAMP };
-  const secColor = s => s ? 'hsl(' + (s * 47 % 360) + ',70%,55%)' : '#333';
+  const secColor = s => SO.sectorColor ? SO.sectorColor(s) : '#333';
 
   const CATS = [
     { id: 'terrain', name: 'Terrain' },
@@ -2450,29 +2464,51 @@ import * as THREE from 'three';
       this.undoStack = []; this.redoStack = [];
       this.map = null; this.id = null; this.dirty = false;
       this.hover = null; this.painting = false;
+      this.autoSec = true;          // Sektorgrenzen automatisch aus Flaggen & Basen berechnen
+      this.guideOpen = !(G.innerHeight && G.innerHeight < 600);
       this._bindUI();
     }
 
     /* ----------------------------- Öffnen ----------------------------- */
-    newMap(size, biome) {
+    newMap(size, biome, starter) {
       const s = SO.C.MAP_SIZES[size || 'M'];
       const w = s.w, h = s.h;
       const p = {
-        v: 1, name: 'Neue Karte', biome: biome || 'delta', author: this.app.settings.name || '', w, h,
+        v: 1, name: 'Neue Karte', biome: biome || 'delta', author: this.app.settings.name || '', w, h, decor: false,
         terrain: new Uint8Array(w * h), sector: new Uint8Array(w * h), flags: [], objects: [], units: []
       };
-      const my = Math.floor(h / 2) - 1;
-      p.objects.push({ k: 'hq', team: 0, x: 3, y: my }, { k: 'hq', team: 1, x: w - 6, y: my });
-      p.flags.push({ x: Math.round(w * 0.25), y: Math.round(h * 0.3) }, { x: Math.round(w * 0.25), y: Math.round(h * 0.7) },
-        { x: Math.round(w * 0.75), y: Math.round(h * 0.3) }, { x: Math.round(w * 0.75), y: Math.round(h * 0.7) }, { x: Math.round(w / 2), y: Math.round(h / 2) });
-      p.units.push({ u: 'striker', team: 0, x: 8, y: my }, { u: 'striker', team: 0, x: 8, y: my + 2 }, { u: 'buggy', team: 0, x: 9, y: my + 1 },
-        { u: 'striker', team: 1, x: w - 9, y: my }, { u: 'striker', team: 1, x: w - 9, y: my + 2 }, { u: 'buggy', team: 1, x: w - 10, y: my + 1 });
-      SO.autoSectors(p);
+      if (starter) {
+        // Grundaufbau: 2 Kommandozentralen, 5 Flaggen, je 3 Start-Einheiten
+        const my = Math.floor(h / 2) - 1;
+        p.objects.push({ k: 'hq', team: 0, x: 3, y: my }, { k: 'hq', team: 1, x: w - 6, y: my });
+        p.flags.push({ x: Math.round(w * 0.25), y: Math.round(h * 0.3) }, { x: Math.round(w * 0.25), y: Math.round(h * 0.7) },
+          { x: Math.round(w * 0.75), y: Math.round(h * 0.3) }, { x: Math.round(w * 0.75), y: Math.round(h * 0.7) }, { x: Math.round(w / 2), y: Math.round(h / 2) });
+        p.units.push({ u: 'striker', team: 0, x: 8, y: my }, { u: 'striker', team: 0, x: 8, y: my + 2 }, { u: 'buggy', team: 0, x: 9, y: my + 1 },
+          { u: 'striker', team: 1, x: w - 9, y: my }, { u: 'striker', team: 1, x: w - 9, y: my + 2 }, { u: 'buggy', team: 1, x: w - 10, y: my + 1 });
+        SO.autoSectors(p);
+      }
       return p;
+    }
+    /** Prüft, ob die Sektoren einer Karte genau der Automatik entsprechen */
+    _isAuto(p) {
+      if (!p.flags.length && !p.objects.some(o => o.k === 'hq')) return !p.sector.some(v => v);
+      const c = SO.cloneParsed(p);
+      SO.autoSectors(c);
+      for (let i = 0; i < p.sector.length; i++) if (c.sector[i] !== p.sector[i]) return false;
+      return true;
+    }
+    _recalcSectors(quiet) {
+      const p = this.map;
+      const n = SO.autoSectors(p);
+      const total = p.flags.length + p.objects.filter(o => o.k === 'hq').length;
+      this._secCh = true;
+      if (!quiet && total > n) this.app.toast('Zu viele Flaggen: maximal 12 Sektoren (inkl. Kommandozentralen).', 'warn', 3500);
+      return n;
     }
     open(mapData, id) {
       this.map = mapData ? SO.cloneParsed(SO.parseMap(mapData)) : this.newMap('M');
       this.id = id || null;
+      this.autoSec = this._isAuto(this.map);
       this.undoStack = []; this.redoStack = []; this.dirty = false;
       this._world(true);
       const r = this.r;
@@ -2518,7 +2554,7 @@ import * as THREE from 'three';
       });
       const W = this.world || {};
       Object.assign(W, {
-        w, h, biome: p.biome, terrain: p.terrain, sectorOf: p.sector, blocked: occ, sectors, sectorList, buildings, barriers, bridges: [], units,
+        w, h, biome: p.biome, decor: p.decor !== false, terrain: p.terrain, sectorOf: p.sector, blocked: occ, sectors, sectorList, buildings, barriers, bridges: [], units,
         unitById: new Map(units.map(u => [u.id, u])), hqFlags: [], looseFlags,
         terrainVersion: W.terrainVersion || 1, sectorVersion: (W.sectorVersion || 1)
       });
@@ -2579,6 +2615,7 @@ import * as THREE from 'three';
       if (!this.painting) return;
       this.painting = false;
       if (!this._changed) { this.undoStack.pop(); }
+      else if (this.autoSec && !(this.cat === 'sector' && this.tool !== 'flag')) this._recalcSectors();
       this._after(true);
     }
     _drags() {
@@ -2599,6 +2636,11 @@ import * as THREE from 'three';
       if (this.cat === 'terrain') { for (const [x, y] of pts) this._brushTerrain(x, y, TCH[t]); return; }
       if (this.cat === 'sector') {
         if (t === 'flag') { if (first) { this._placeFlag(tx, ty); for (const [x, y] of this._mirrorPts(tx, ty)) this._placeFlag(x, y, true); } return; }
+        if (this.autoSec) {
+          this.autoSec = false;
+          this.app.toast('Automatik aus – du malst die Sektorgrenzen jetzt selbst.', '', 3500);
+          setTimeout(() => this._buildBar(), 0);
+        }
         this._brushSector(tx, ty, +t);
         return;
       }
@@ -2672,11 +2714,25 @@ import * as THREE from 'three';
     _placeFlag(x, y, quiet) {
       const p = this.map;
       if (!SO.isLand(p.terrain[y * p.w + x])) { if (!quiet) this.app.toast('Flaggen gehören auf festen Boden.', 'warn'); return; }
+      if (this.world.blocked[y * p.w + x]) { if (!quiet) this.app.toast('Hier steht schon ein Gebäude.', 'warn'); return; }
+      if (p.flags.some(f => f.x === x && f.y === y)) {
+        // Nochmal auf eine Flagge tippen = entfernen
+        p.flags = p.flags.filter(f => !(f.x === x && f.y === y));
+        this._changed = true;
+        return;
+      }
+      if (this.autoSec) {
+        // Automatik: jede Flagge bekommt ihr eigenes Gebiet – max. 12 inkl. Kommandozentralen
+        if (p.flags.length + p.objects.filter(o => o.k === 'hq').length >= SO.C.MAX_SECTORS) { if (!quiet) this.app.toast('Maximal 12 Sektoren (inkl. Kommandozentralen) – erst eine Flagge entfernen.', 'warn', 3500); return; }
+        p.flags.push({ x, y });
+        this._changed = true;
+        return;
+      }
       const s = p.sector[y * p.w + x];
-      p.flags = p.flags.filter(f => !(f.x === x && f.y === y) && !(s && p.sector[f.y * p.w + f.x] === s));
+      p.flags = p.flags.filter(f => !(s && p.sector[f.y * p.w + f.x] === s));
       p.flags.push({ x, y });
       this._changed = true;
-      if (!s && !quiet) this.app.toast('Flagge gesetzt – dieses Feld hat noch keinen Sektor. Tipp: „Auto-Sektoren“.', 'warn', 3500);
+      if (!s && !quiet) this.app.toast('Flagge gesetzt – dieses Feld gehört noch zu keinem Sektor. Male es mit einem Sektor-Pinsel an oder schalte „Automatisch“ ein.', 'warn', 4500);
     }
     _placeObj(k, x, y, team, quiet) {
       const p = this.map, d = SO.BUILDINGS[k];
@@ -2720,12 +2776,11 @@ import * as THREE from 'three';
     }
     autoSectors() {
       const p = this.map;
-      if (!p.flags.length && !p.objects.some(o => o.k === 'hq')) { this.app.toast('Setze zuerst Flaggen und Kommandozentralen.', 'warn'); return; }
       this._snap();
-      const n = SO.autoSectors(p);
-      const total = p.flags.length + p.objects.filter(o => o.k === 'hq').length;
-      this._sectorChanged(); this._world(false); this._refreshTop();
-      this.app.toast(n + ' Sektoren berechnet' + (total > n ? ' – ' + (total - n) + ' Flaggen zu viel (max. 12 Sektoren inkl. Kommandozentralen)' : ''), total > n ? 'warn' : '', 3500);
+      this.autoSec = true;
+      const n = this._recalcSectors();
+      this._secCh = false; this._sectorChanged(); this._world(false); this._refreshTop(); this._buildBar();
+      this.app.toast('Automatik an' + (n ? ' – ' + n + ' Sektoren berechnet' : ' – setze jetzt Flaggen'), '', 3000);
     }
     mirrorAll(mode) {
       const p = this.map, w = p.w, h = p.h, N = w * h;
@@ -2770,6 +2825,7 @@ import * as THREE from 'three';
       p.objects = p.objects.filter(o => { const d = SO.BUILDINGS[o.k]; return o.x + d.w <= s.w && o.y + d.h <= s.h; });
       p.units = p.units.filter(u => u.x < s.w && u.y < s.h);
       p.flags = p.flags.filter(f => f.x < s.w && f.y < s.h);
+      if (this.autoSec) SO.autoSectors(p);
       this.world.terrainVersion++; this.world.sectorVersion++;
       this._world(true);
       this.r.cam.zoom = Math.max(this.r.minZoom() * 1.05, 10); this.r.centerOn(p.w / 2, p.h / 2);
@@ -2778,7 +2834,7 @@ import * as THREE from 'three';
 
     /* ------------------------------ Overlay ------------------------------ */
     draw() {
-      this.r.draw(1, { myTeam: 0, editor: true, editorOverlay: (ctx, r) => this._overlay(ctx, r) });
+      this.r.draw(1, { myTeam: 0, editor: this.cat === 'sector' ? 'sec' : true, editorOverlay: (ctx, r) => this._overlay(ctx, r) });
     }
     _overlay(ctx, r) {
       // Zeichnet in Bildschirm-Koordinaten (3D-Projektion inkl. Geländehöhe)
@@ -2805,16 +2861,23 @@ import * as THREE from 'three';
       }
       ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 2;
       ctx.beginPath(); rect(0, 0, p.w, p.h); ctx.stroke();
-      // Sektor-Nummern
+      // Sektor-Nummern (nur im Sektor-Werkzeug, damit die Karte sonst ruhig bleibt)
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      const fs = U.clamp(r.cam.zoom * 0.55, 11, 16);
-      ctx.font = '800 ' + fs + 'px system-ui, sans-serif';
-      for (const s of W.sectorList) {
+      const fs = U.clamp(r.cam.zoom * 0.55, 12, 17);
+      if (this.cat === 'sector') for (const s of W.sectorList) {
         const [sx, sy] = P(s.cx, s.cy);
-        ctx.fillStyle = 'rgba(6,10,16,0.72)';
-        ctx.beginPath(); ctx.arc(sx, sy, fs * 0.95, 0, 6.283); ctx.fill();
+        const label = s.isHQ ? 'Basis ' + (s.team === 1 ? 'Rot' : 'Blau') : 'Sektor ' + s.id;
+        ctx.font = '800 ' + fs + 'px system-ui, sans-serif';
+        const tw = ctx.measureText(label).width + 16;
+        ctx.fillStyle = 'rgba(6,10,16,0.78)'; this._rr(ctx, sx - tw / 2, sy - fs * 0.85, tw, fs * 1.7, fs * 0.6); ctx.fill();
         ctx.fillStyle = s.isHQ ? SO.TEAMS[s.team].light : secColor(s.id);
-        ctx.fillText(s.isHQ ? 'HQ' : String(s.id), sx, sy + fs * 0.05);
+        ctx.fillText(label, sx, sy + 1);
+        if (!s.isHQ && !s.flag) {
+          ctx.font = '700 ' + Math.round(fs * 0.75) + 'px system-ui, sans-serif';
+          const t2 = '⚠ braucht eine Flagge', w2 = ctx.measureText(t2).width + 12;
+          ctx.fillStyle = 'rgba(80,14,20,0.88)'; this._rr(ctx, sx - w2 / 2, sy + fs * 1.0, w2, fs * 1.3, fs * 0.45); ctx.fill();
+          ctx.fillStyle = '#ffd0d4'; ctx.fillText(t2, sx, sy + fs * 1.67);
+        }
       }
       // Lose Flaggen (ohne Sektor / doppelt)
       ctx.strokeStyle = '#ff5a5a'; ctx.lineWidth = 3;
@@ -2849,6 +2912,10 @@ import * as THREE from 'three';
       }
     }
 
+    _rr(ctx, x, y, w, h, r) {
+      ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+    }
+
     /* ------------------------------ UI ------------------------------ */
     _bindUI() {
       $('#ed-exit').onclick = () => {
@@ -2877,16 +2944,51 @@ import * as THREE from 'three';
       $('#ed-undo').disabled = !this.undoStack.length;
       $('#ed-redo').disabled = !this.redoStack.length;
       this._hint();
+      this._guide();
+    }
+    /** Bauplan: Schritt-für-Schritt-Checkliste, was der Karte noch fehlt */
+    _guide() {
+      const box = $('#ed-guide');
+      if (!box || !this.map) return;
+      const p = this.map, W = this.world;
+      const hq0 = p.objects.some(o => o.k === 'hq' && o.team === 0), hq1 = p.objects.some(o => o.k === 'hq' && o.team === 1);
+      const flags = p.flags.length;
+      const secOk = flags > 0 && W && !W.looseFlags.length && W.sectorList.every(s => s.isHQ || s.flag);
+      let v = { ok: false };
+      try { v = SO.validateMap(this.serialized()); } catch (e) { /* egal */ }
+      const steps = [
+        [hq0, 'Kommandozentrale Blau', () => { this.cat = 'objects'; this.tool = 'hq0'; }],
+        [hq1, 'Kommandozentrale Rot', () => { this.cat = 'objects'; this.tool = 'hq1'; }],
+        [flags > 0, flags ? flags + ' Flaggen gesetzt' : 'Flaggen setzen', () => { this.cat = 'sector'; this.tool = 'flag'; }],
+        [secOk, 'Sektoren vollständig', () => { this.cat = 'sector'; this.tool = 'flag'; }],
+        [v.ok, v.ok ? 'Spielbereit – ▶ testen' : 'Prüfen', () => { if (v.ok) this.test(); else this.checkDialog(); }]
+      ];
+      box.classList.toggle('closed', !this.guideOpen);
+      box.innerHTML = '';
+      const hd = el('div', 'gh', '<span>Bauplan</span><span>' + (this.guideOpen ? '▾' : '▸ ' + steps.filter(x => x[0]).length + '/' + steps.length) + '</span>');
+      hd.onclick = () => { this.guideOpen = !this.guideOpen; this._guide(); };
+      box.appendChild(hd);
+      for (const [ok, label, fn] of steps) {
+        const it = el('div', 'gi ' + (ok ? 'ok' : 'no'), '<b>' + (ok ? '✔' : '○') + '</b><span>' + esc(label) + '</span>');
+        it.onclick = () => { fn(); this._buildBar(); this._guide(); };
+        box.appendChild(it);
+      }
     }
     _hint() {
       const H = {
         terrain: 'Terrain malen – Wasser ist nur für Hover-Skimmer passierbar, Fels ist unpassierbar, Straßen sind schneller.',
-        sector: this.tool === 'flag' ? 'Flagge setzen – eine pro Sektor. Danach „Auto-Sektoren“ für automatische Grenzen.' : 'Sektor ' + (this.tool === '0' ? 'löschen' : this.tool) + ' malen – oder „Auto-Sektoren“ aus Flaggen berechnen.',
+        sector: this.tool === 'flag'
+          ? (this.autoSec
+            ? 'Sektoren sind die Gebiete der Karte: Wer die Flagge eines Sektors berührt, erobert das ganze Gebiet samt Fabriken und Türmen. Einfach Flaggen setzen – die Grenzen entstehen automatisch (max. 12 inkl. Basen). Flagge nochmal antippen = entfernen.'
+            : 'Flagge setzen – jeder Sektor braucht genau eine Flagge. Die Automatik ist aus: Grenzen mit den Sektor-Pinseln malen oder „Grenzen automatisch“ wieder einschalten.')
+          : this.tool === '0' ? 'Radierer: Felder gehören danach zu keinem Sektor.'
+            : 'Sektor ' + this.tool + ' von Hand malen – danach in jeden Sektor genau eine Flagge setzen. „Grenzen automatisch“ macht alles wieder automatisch.',
         objects: this.tool === 'erase' ? 'Radierer: Einheiten, Gebäude & Flaggen entfernen' : this.tool.startsWith('bridge') ? 'Brücke über Wasser malen' : 'Tippen zum Platzieren',
         units: 'Start-Einheiten setzen (Team: ' + (this.team === 0 ? 'Blau' : this.team === 1 ? 'Rot' : 'leer/neutral') + ')'
       };
       const pinch = (G.matchMedia && G.matchMedia('(pointer: coarse)').matches) ? ' · 2 Finger: Kamera' : ' · Rechte Maustaste ziehen: Kamera';
       $('#ed-hint').textContent = H[this.cat] + pinch;
+      $('#ed-hint').classList.toggle('wrap', this.cat === 'sector');
     }
     _buildBar() {
       const cats = $('#ed-cats'), items = $('#ed-items'), extra = $('#ed-extra');
@@ -2909,9 +3011,19 @@ import * as THREE from 'three';
         add('g', 'Gras / Boden', { bg: P.grass[0] }); add('w', 'Wasser', { bg: P.water }); add('r', 'Fels / Schlucht', { bg: P.rockTop });
         add('s', 'Straße', { bg: P.road }); add('m', 'Sumpf', { bg: P.swamp });
       } else if (this.cat === 'sector') {
-        add('flag', 'Flagge', { bg: '#ffffff', txt: '⚑' });
+        add('flag', 'Flagge setzen', { bg: '#ffffff', txt: '⚑' });
+        const ab = el('button', 'autob' + (this.autoSec ? ' on2' : ''));
+        ab.appendChild(el('div', 'sw', this.autoSec ? '⚡' : '↻')).style.background = this.autoSec ? '#36d7ff' : '#4a5260';
+        ab.appendChild(el('span', '', this.autoSec ? 'Grenzen automatisch: AN' : 'Grenzen automatisch'));
+        ab.title = 'Sektorgrenzen automatisch aus Flaggen und Kommandozentralen berechnen';
+        ab.onclick = () => {
+          if (this.autoSec) { this.autoSec = false; this.app.toast('Automatik aus – male die Grenzen mit den Sektor-Pinseln selbst.', '', 3500); this._buildBar(); }
+          else this.autoSectors();
+        };
+        items.appendChild(ab);
+        items.appendChild(el('div', 'ed-grp', 'Grenzen von Hand malen:'));
         for (let s = 1; s <= 12; s++) add(String(s), 'Sektor ' + s, { bg: secColor(s), txt: s });
-        add('0', 'Sektor löschen', { bg: '#333', txt: '∅' });
+        add('0', 'Radierer (kein Sektor)', { bg: '#333', txt: '∅' });
       } else if (this.cat === 'objects') {
         add('hq0', 'Kommando­zentrale Blau', { bg: SO.TEAMS[0].color, txt: 'HQ' }); add('hq1', 'Kommando­zentrale Rot', { bg: SO.TEAMS[1].color, txt: 'HQ' });
         add('barracks', 'Kaserne', { bg: '#cfd6cf', txt: '⌂' }); add('factory', 'Fahrzeug-Werk', { bg: '#d6d0c4', txt: '⚙' }); add('lab', 'Tech-Lab', { bg: '#7fe0ff', txt: '◒' });
@@ -2934,7 +3046,6 @@ import * as THREE from 'three';
         xb('Rot', this.team === 1, () => { this.team = 1; this._buildBar(); });
         xb('Leer (neutral)', this.team === -1, () => { this.team = -1; if (SO.UNITS[this.tool] && SO.UNITS[this.tool].cls === 'inf') this.tool = 'tank'; this._buildBar(); });
       }
-      if (this.cat === 'sector') xb('⚡ Auto-Sektoren', false, () => this.autoSectors());
       extra.appendChild(el('span', '', 'Spiegeln'));
       const mm = el('select');
       mm.style.width = 'auto'; mm.style.minHeight = '36px'; mm.style.padding = '4px 8px';
@@ -2997,6 +3108,7 @@ import * as THREE from 'three';
         '<label>Kartenname<input id="es-name" maxlength="40" value="' + esc(p.name) + '"></label>' +
         '<label>Biom<select id="es-biome">' + Object.keys(SO.BIOMES).map(k => '<option value="' + k + '"' + (k === p.biome ? ' selected' : '') + '>' + SO.BIOMES[k].name + '</option>').join('') + '</select></label>' +
         '<label>Kartengröße<select id="es-size">' + (sizeKey ? '' : '<option value="">' + p.w + '×' + p.h + ' (benutzerdefiniert)</option>') + Object.keys(SO.C.MAP_SIZES).map(k => '<option value="' + k + '"' + (k === sizeKey ? ' selected' : '') + '>' + SO.C.MAP_SIZES[k].label + ' – ' + SO.C.MAP_SIZES[k].w + '×' + SO.C.MAP_SIZES[k].h + '</option>').join('') + '</select></label>' +
+        '<label class="check"><input type="checkbox" id="es-decor"' + (p.decor !== false ? ' checked' : '') + '> Bäume & Deko automatisch verteilen</label>' +
         '<label>Symmetrie-Helfer<select id="es-mir"><option value="point">Punkt (diagonal)</option><option value="h">Links ↔ Rechts</option><option value="v">Oben ↔ Unten</option></select></label>' +
         '<button class="wide" id="es-mirror">Erste Hälfte jetzt auf die zweite spiegeln</button>' +
         '<div class="btnrow" style="margin-top:12px"><button id="es-x">Abbrechen</button><button class="primary" id="es-ok">Übernehmen</button></div>', b => {
@@ -3006,7 +3118,8 @@ import * as THREE from 'three';
             const name = b.querySelector('#es-name').value.trim() || 'Neue Karte';
             const biome = b.querySelector('#es-biome').value;
             const size = b.querySelector('#es-size').value;
-            if (name !== p.name || biome !== p.biome) { this._snap(); p.name = name; p.biome = biome; this._world(true); this._buildBar(); }
+            const decor = b.querySelector('#es-decor').checked;
+            if (name !== p.name || biome !== p.biome || decor !== (p.decor !== false)) { this._snap(); p.name = name; p.biome = biome; p.decor = decor; this.world.terrainVersion++; this._world(true); this._buildBar(); }
             if (size) this.resize(size);
             this.app.closeModal(); this._refreshTop();
           };
@@ -3014,13 +3127,14 @@ import * as THREE from 'three';
     }
     openDialog() {
       const list = SO.Store.get('so_maps', []);
-      let h = '<h3>Karte öffnen</h3><div class="btnrow"><button id="od-newS">Neu klein</button><button id="od-newM">Neu mittel</button><button id="od-newL">Neu groß</button></div>';
+      let h = '<h3>Karte öffnen</h3><div class="obj-h">Neue Karte (komplett leer)</div><div class="btnrow"><button id="od-newS">Klein</button><button id="od-newM">Mittel</button><button id="od-newL">Groß</button></div>' +
+        '<label class="check"><input type="checkbox" id="od-starter"> Mit Grundaufbau (2 Kommandozentralen, 5 Flaggen, Start-Einheiten)</label>';
       h += '<div class="obj-h" style="margin-top:10px">Eigene Karten</div><div class="savedlist" id="od-list">' + (list.length ? '' : '<div class="muted">Noch keine gespeicherten Karten.</div>') + '</div>';
       h += '<div class="obj-h">Standardkarte als Vorlage</div><div class="savedlist" id="od-std"></div><button class="wide" id="od-x">Schließen</button>';
       this.app.modal(h, b => {
         const go = (fn) => { const run = () => { this.app.closeModal(); fn(); }; if (this.dirty) this.app.confirm('Ungespeicherte Änderungen verwerfen?', run); else run(); };
         b.querySelector('#od-x').onclick = () => this.app.closeModal();
-        for (const k of ['S', 'M', 'L']) b.querySelector('#od-new' + k).onclick = () => go(() => { this.map = this.newMap(k, this.map ? this.map.biome : 'delta'); this.id = null; this.undoStack = []; this.redoStack = []; this.dirty = false; this.world.terrainVersion++; this.world.sectorVersion++; this.open(SO.serializeMap(this.map)); });
+        for (const k of ['S', 'M', 'L']) b.querySelector('#od-new' + k).onclick = () => { const st = b.querySelector('#od-starter').checked; go(() => { this.map = this.newMap(k, this.map ? this.map.biome : 'delta', st); this.id = null; this.undoStack = []; this.redoStack = []; this.dirty = false; this.world.terrainVersion++; this.world.sectorVersion++; this.open(SO.serializeMap(this.map)); }); };
         const mk = (box, name, sub, data, actions) => {
           const row = el('div', 'saved');
           row.appendChild(SO.Renderer.mapThumb(data, 64));
@@ -3256,6 +3370,16 @@ import * as THREE from 'three';
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* Speicher voll */ } }
   };
   const REASON = { hq: 'Kommandozentrale zerstört', flag: 'Basis-Flagge erobert', territory: 'Gebietssieg', time: 'Zeitlimit erreicht' };
+  // Anonymer Besucher-Zähler (nur für den Betreiber sichtbar unter /stats)
+  const Stat = {
+    dev() { let d = Store.get('so_dev', ''); if (!d) { d = Math.random().toString(36).slice(2) + Date.now().toString(36); Store.set('so_dev', d); } return d; },
+    hit(k, m) {
+      try {
+        if (localStorage.getItem('so_nocount') === '1' || location.protocol === 'file:') return;
+        fetch('/api/hit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ k, m, d: this.dev() }), keepalive: true }).catch(() => {});
+      } catch (e) { /* egal */ }
+    }
+  };
   const BONUS_CHECK = {
     sectorsBy: (st, b, E) => st.reach[b.n] >= 0 && st.reach[b.n] / E.speed <= b.t,
     holdSectors: (st, b) => st.maxSectors >= b.n,
@@ -3629,6 +3753,7 @@ import * as THREE from 'three';
       $('#h-mute').textContent = SO.Audio.muted ? '🔇' : '🔊';
       this.show('game');
       this.r.clampCam();
+      Stat.hit('game', sess.kind === 'online' ? 'online' : sess.cfg && sess.cfg.editorTest ? 'editor' : 'solo');
       const touchDev = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
       if (!touchDev && !this.settings.mouseHint) {
         this.settings.mouseHint = true; this.saveSettings();
@@ -3776,6 +3901,20 @@ import * as THREE from 'three';
       }
       return best;
     },
+    /** Gebäude in 3D antippen: auch das Dach zählt (Strahl auf Dachhöhe prüfen) */
+    _pickBuilding(m) {
+      const s = this.session; if (!s || m.sx === undefined || !this.r._planeHit) return null;
+      const H = { hq: 1.2, factory: 1.0, barracks: 0.8, lab: 0.9, turret: 0.6 };
+      let best = null, bh = -1;
+      for (const b of s.engine.buildings) {
+        const hh = H[b.kind] || 0.6;
+        for (const f of [0.35, 0.7, 1]) {
+          const p = this.r._planeHit(m.sx, m.sy, hh * f);
+          if (p && p[0] >= b.x && p[0] < b.x + b.w && p[1] >= b.y && p[1] < b.y + b.h) { if (hh * f > bh) { bh = hh * f; best = b; } break; }
+        }
+      }
+      return best;
+    },
     onTap(x, y, m) {
       const s = this.session; if (!s) return;
       const E = s.engine;
@@ -3792,7 +3931,10 @@ import * as THREE from 'three';
           return;
         }
       }
-      const own = this._pick(x, y, m.touch, u => u.owner === s.mySlot);
+      // Einheiten stehen in 3D etwas über dem Boden: auf Höhe der Einheiten nachsehen
+      const hp = m.sx !== undefined && this.r._planeHit ? this.r._planeHit(m.sx, m.sy, 0.3) : null;
+      const ux = hp ? hp[0] : x, uy = hp ? hp[1] : y;
+      const own = this._pick(ux, uy, m.touch, u => u.owner === s.mySlot) || this._pick(x, y, m.touch, u => u.owner === s.mySlot);
       if (own) {
         if (m.double) {
           const v = this.r.view;
@@ -3800,13 +3942,25 @@ import * as THREE from 'three';
           for (const u of this._myUnits()) if (u.type === own.type && u.x >= v.x0 && u.x <= v.x1 && u.y >= v.y0 && u.y <= v.y1) this.sel.add(u.id);
         } else if (m.shift || m.ctrl) { if (this.sel.has(own.id)) this.sel.delete(own.id); else this.sel.add(own.id); }
         else if (m.touch && this.sel.size && !this.sel.has(own.id) && own.def.capacity && this._selUnits().some(u => u.def.cls === 'inf')) { return this.contextCommand(x, y, m); }
-        else { this.sel.clear(); this.sel.add(own.id); }
+        else if (m.touch && this.sel.size) {
+          // Handy: weitere Einheiten antippen = dazunehmen, nochmal antippen = wieder abwählen
+          if (this.sel.has(own.id)) this.sel.delete(own.id); else this.sel.add(own.id);
+        } else {
+          this.sel.clear(); this.sel.add(own.id);
+          if (m.touch && !this.settings.selHint) { this.settings.selHint = true; this.saveSettings(); this.toast('Tipp: weitere Einheiten antippen = dazunehmen · 2× antippen = alle dieser Art · Ziel antippen = losfahren', '', 6500); }
+        }
         this.selB = null; this.info = null;
         SO.Audio.play('select');
         this._updatePanels(true);
         return;
       }
-      const b = E.buildingAt(x, y);
+      const b = E.buildingAt(x, y) || this._pickBuilding(m);
+      // Eigene (oder neutrale ohne Auswahl) Fabrik antippen öffnet immer das Produktionsmenü
+      if (b && b.prod && b.alive && (b.team === s.myTeam || !this.sel.size || !m.touch)) {
+        this.sel.clear(); this.selB = b.id; this.info = null;
+        SO.Audio.play('select'); this._updatePanels(true);
+        return;
+      }
       if (m.touch && this.sel.size) return this.contextCommand(x, y, m);
       if (b && b.prod && b.alive) {
         this.sel.clear(); this.selB = b.id; this.info = null;
@@ -3830,14 +3984,15 @@ import * as THREE from 'three';
       const ids = units.map(u => u.id);
       const hasInf = units.some(u => u.def.cls === 'inf');
       const pio = units.some(u => u.type === 'pioneer');
-      const tu = this._pick(x, y, m && m.touch);
+      const hp = m && m.sx !== undefined && this.r._planeHit ? this.r._planeHit(m.sx, m.sy, 0.3) : null;
+      const tu = (hp && this._pick(hp[0], hp[1], m && m.touch)) || this._pick(x, y, m && m.touch);
       const atk = ref => { s.send({ t: 'attack', ids, ref }); this.r.addMarker(x, y, 'attack'); SO.Audio.play('attackOrder'); };
       if (tu) {
         if (tu.team >= 0 && tu.team !== my) return atk({ k: 'u', id: tu.id });
         if (tu.team < 0 && hasInf) { s.send({ t: 'enter', ids, target: tu.id }); this.r.addMarker(tu.x, tu.y, 'special'); SO.Audio.play('order'); return; }
         if (tu.team === my && tu.def.capacity && hasInf && !this.sel.has(tu.id)) { s.send({ t: 'enter', ids, target: tu.id }); this.r.addMarker(tu.x, tu.y, 'special'); SO.Audio.play('order'); return; }
       }
-      const b = E.buildingAt(x, y);
+      const b = E.buildingAt(x, y) || (m ? this._pickBuilding(m) : null);
       if (b) {
         if (b.kind === 'turret' && !b.alive && pio) { s.send({ t: 'repairT', ids, target: b.id }); this.r.addMarker(x, y, 'special'); SO.Audio.play('order'); this.toast('Pionier reaktiviert den Turm …'); return; }
         if ((b.kind === 'hq' || b.kind === 'turret') && b.alive && b.team >= 0 && b.team !== my) return atk({ k: 'b', id: b.id });
@@ -4275,6 +4430,7 @@ import * as THREE from 'three';
 
   const boot = () => {
     App.init();
+    Stat.hit('open');
     if (App.r && !App.r.ok) {
       const d = document.createElement('div');
       d.className = 'overlay';

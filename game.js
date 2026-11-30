@@ -368,13 +368,15 @@
     }
     return {
       v: 1, name: String(m.name || 'Unbenannte Karte').slice(0, 40), biome: SO.BIOMES[m.biome] ? m.biome : 'delta',
-      author: String(m.author || '').slice(0, 24), w, h, terrain, sector, flags, objects, units
+      author: String(m.author || '').slice(0, 24), w, h, terrain, sector, flags, objects, units,
+      decor: m.decor !== false   // false = keine automatischen Bäume/Deko, einheitlicher Boden
     };
   };
 
   SO.serializeMap = function (p) {
     return {
       v: 1, name: p.name, biome: p.biome, author: p.author || '', w: p.w, h: p.h,
+      decor: p.decor === false ? false : undefined,
       t: SO.rle.encode(p.terrain, SO.T_CHARS),
       s: SO.rle.encode(p.sector, SO.S_CHARS),
       flags: p.flags.map(f => [f.x, f.y]),
@@ -385,7 +387,7 @@
 
   SO.cloneParsed = function (p) {
     return {
-      v: 1, name: p.name, biome: p.biome, author: p.author, w: p.w, h: p.h,
+      v: 1, name: p.name, biome: p.biome, author: p.author, w: p.w, h: p.h, decor: p.decor !== false,
       terrain: new Uint8Array(p.terrain), sector: new Uint8Array(p.sector),
       flags: p.flags.map(f => ({ ...f })), objects: p.objects.map(o => ({ ...o })), units: p.units.map(u => ({ ...u }))
     };
@@ -442,7 +444,7 @@
     const sector = new Uint8Array(N);
     if (!seeds.length) { p.sector = sector; return 0; }
     const used = seeds.slice(0, C.MAX_SECTORS);
-    const dist = new Float32Array(N).fill(1e9);
+    const dist = new Float64Array(N).fill(1e9); // Float64: sonst Rundungsfehler → Lücken ohne Sektor
     // einfacher Binär-Heap
     const heapI = [], heapD = [];
     const push = (i, d) => {
@@ -538,7 +540,7 @@
     for (let i = 0; i < N; i++) counts[sector[i]]++;
     let used = 0;
     for (let s = 1; s <= C.MAX_SECTORS; s++) if (counts[s]) used++;
-    if (!used) errors.push('Keine Sektoren definiert – nutze „Auto-Sektoren“ oder male Sektoren.');
+    if (!used) errors.push('Keine Sektoren definiert – setze Flaggen (Werkzeug „Sektoren“, Grenzen automatisch) oder male Sektoren.');
     const hqSectors = {};
     for (const t of [0, 1]) for (const o of hqs[t]) {
       const s = sector[(o.y + 1) * w + (o.x + 1)];
@@ -1278,7 +1280,7 @@
       this.raw = typeof map === 'string' ? JSON.parse(map) : map;
       const p = SO.parseMap(this.raw);
       this.parsed = p;
-      this.name = p.name; this.biome = p.biome;
+      this.name = p.name; this.biome = p.biome; this.decor = p.decor !== false;
       this.w = p.w; this.h = p.h; this.N = p.w * p.h;
       this.terrain = new Uint8Array(p.terrain);
       this.sectorOf = new Uint8Array(p.sector);

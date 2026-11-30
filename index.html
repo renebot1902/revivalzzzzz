@@ -238,6 +238,19 @@ kbd { background: #1f2c3d; border: 1px solid #3b4d63; border-bottom-width: 2px; 
 .ed-items .sw { width: 34px; height: 26px; border-radius: 6px; margin-bottom: 4px; border: 1px solid rgba(255, 255, 255, .25); display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800; }
 .ed-items canvas { width: 34px; height: 34px; margin-bottom: 2px; }
 .ed-extra { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; align-items: center; }
+.ed-hint.wrap { white-space: normal; line-height: 1.35; font-size: 12.5px; color: #c9d6e4; }
+.ed-items .ed-grp { flex: none; align-self: center; width: 78px; font-size: 11px; line-height: 1.2; color: var(--muted); text-align: right; padding-right: 2px; }
+.ed-items button.autob { width: 96px; }
+.ed-items button.on2 { border-color: var(--accent); background: rgba(54, 215, 255, 0.16); }
+#ed-guide { position: absolute; top: calc(62px + var(--safe-t)); left: calc(6px + var(--safe-l)); min-width: 200px; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 12px; padding: 6px 8px; font-size: 13px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 8px 20px rgba(0, 0, 0, .3); }
+#ed-guide .gh { display: flex; justify-content: space-between; gap: 10px; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); cursor: pointer; padding: 2px; }
+#ed-guide .gi { display: flex; gap: 8px; align-items: center; padding: 4px; border-radius: 8px; cursor: pointer; }
+#ed-guide .gi:hover { background: rgba(255, 255, 255, .07); }
+#ed-guide .gi b { width: 16px; text-align: center; }
+#ed-guide .gi.ok b { color: var(--accent2); } #ed-guide .gi.no b { color: var(--gold); } #ed-guide .gi.ok span { color: var(--muted); }
+#ed-guide.closed .gi { display: none; }
+@media (max-width: 560px) { #ed-guide { top: calc(104px + var(--safe-t)); font-size: 12px; min-width: 0; } }
 .ed-extra button { min-height: 36px; padding: 4px 10px; font-size: 13px; }
 .ed-extra button.on { border-color: var(--gold); background: rgba(255, 210, 74, 0.16); }
 .ed-extra span { font-size: 12px; color: var(--muted); }
@@ -412,6 +425,7 @@ kbd { background: #1f2c3d; border: 1px solid #3b4d63; border-bottom-width: 2px; 
         <button id="ed-test" class="primary" title="Sofort testen">▶</button>
         <button id="ed-share" title="Export / Import">⇪</button>
       </div>
+      <div id="ed-guide"></div>
       <div class="ed-bottom">
         <div class="ed-hint" id="ed-hint"></div>
         <div class="ed-cats" id="ed-cats"></div>
