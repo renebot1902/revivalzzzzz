@@ -26,7 +26,7 @@
   /* Grundkonstanten                                                     */
   /* ------------------------------------------------------------------ */
   const C = SO.C = {
-    VERSION: '1.0.0',
+    VERSION: '2.0.0',
     TICK_RATE: 20,             // Simulationsschritte pro Sekunde (Server & Solo)
     DT: 1 / 20,
     SNAP_EVERY: 2,             // Server sendet jedes 2. Tick ein Snapshot (10/s)
@@ -236,10 +236,12 @@
   /* ------------------------------------------------------------------ */
   /* Spielregeln (einstellbar in Gefecht & Lobby)                        */
   /* ------------------------------------------------------------------ */
+  // Spieltempo: Faktor auf die Simulationszeit (alles läuft gleichmäßig langsamer/schneller).
+  // „Normal“ ist bewusst ruhig gehalten – ähnlich dem Original Z.
   SO.SPEEDS = {
-    slow: { name: 'Gemütlich', mult: 0.8 },
-    normal: { name: 'Normal', mult: 1.0 },
-    fast: { name: 'Hektisch', mult: 1.25 }
+    slow: { name: 'Gemütlich', mult: 0.45 },
+    normal: { name: 'Normal', mult: 0.6 },
+    fast: { name: 'Zügig', mult: 0.8 }
   };
   SO.RULE_OPTIONS = {
     territory: [{ v: 0, name: 'Aus' }, { v: 75, name: '75 % der Sektoren' }, { v: 100, name: 'Alles erobert (100 %)' }],
@@ -927,7 +929,7 @@
       subtitle: 'Mission 1 · Grasdelta',
       biome: 'delta',
       difficulty: 'rekrut',
-      parTime: 540,
+      parTime: 900,
       briefing: 'Kommandant, das Vanguard Syndicate hat das Flussdelta besetzt. Unsere Vorhut ist am Südufer gelandet.\n\nTempo entscheidet: Jeder Sektor, den du hältst, beschleunigt die Produktion in ALLEN deinen Fabriken. Schick deine Truppen sofort zu den Flaggen am Südufer.\n\nDanach halte die Hauptbrücke im Westen – über sie rollen die Vorstöße des Gegners. Die Ostbrücke ist gesprengt.',
       tips: [
         'Flagge berühren = Sektor gehört dir – samt Fabriken und Türmen.',
@@ -936,7 +938,7 @@
       ],
       objectives: {
         primary: 'Zerstöre die Kommandozentrale des Vanguard Syndicate.',
-        bonus: { type: 'sectorsBy', n: 5, t: 120, text: 'Halte innerhalb von 2 Minuten 5 Sektoren.' }
+        bonus: { type: 'sectorsBy', n: 5, t: 210, text: 'Halte innerhalb von 3½ Minuten 5 Sektoren.' }
       },
       players: [
         { slot: 0, team: 0, human: true },
@@ -970,7 +972,7 @@
       subtitle: 'Mission 2 · Wüsten-Canyon',
       biome: 'canyon',
       difficulty: 'rekrut',
-      parTime: 660,
+      parTime: 1080,
       briefing: 'Aufklärung meldet eine schwere Panzerkolonne im Canyon. Vanguard setzt fast nur auf Stahl – Infanterie haben sie kaum.\n\nDas ist deine Chance: Marksmen schalten Fahrer aus, ohne das Fahrzeug zu zerstören. EMP-Saboteure frieren die Kolonne vorher ein. Danach steigt deine Infanterie ein – und die Panzer kämpfen für uns.\n\nIm Tal stehen außerdem zwei verlassene Strike-Tanks. Hol sie dir.',
       tips: [
         'Marksman auswählen → feindliches Fahrzeug antippen = gezielter Fahrer-Schuss.',
@@ -1014,7 +1016,7 @@
       subtitle: 'Mission 3 · Wüsten-Canyon',
       biome: 'canyon',
       difficulty: 'taktiker',
-      parTime: 720,
+      parTime: 1200,
       briefing: 'Der Fluss trennt uns vom Gegner – und alle Brücken sind gesprengt. Wer zuerst übersetzt, diktiert den Krieg.\n\nTech-Pioniere bauen gesprengte Brücken in Sekunden wieder auf. Jetpack-Springer springen über Flüsse und Schluchten und klauen unbewachte Flaggen im Hinterland.\n\nAchtung: Auch Vanguard hat Pioniere. Jede reparierte Brücke ist ein Weg in beide Richtungen.',
       tips: [
         'Pionier auswählen → gesprengte Brücke antippen = Reparatur.',
@@ -1059,7 +1061,7 @@
       subtitle: 'Mission 4 · Solar-Archipel',
       biome: 'archipel',
       difficulty: 'taktiker',
-      parTime: 840,
+      parTime: 1380,
       briefing: 'Das Solar-Archipel versorgt die halbe Front mit Energie. Vanguard hält die nördlichen Inseln und hat Phantom-Railguns an den Brücken versteckt.\n\nBrücken sind Todesfallen. Hover-Skimmer gleiten über das Wasser und fallen den Gegnern in die Flanke – nutze sie, um Inseln ohne Brücke zu erobern.\n\nPhantome tarnen sich im Stillstand. Nahe Einheiten oder ein Drohnenträger decken sie auf.',
       tips: [
         'Hover-Skimmer fahren über Wasser – ideal für Inseln ohne Brücke.',
@@ -1114,7 +1116,7 @@
       subtitle: 'Mission 5 · Tech-Zitadelle',
       biome: 'zitadelle',
       difficulty: 'kommandant',
-      parTime: 1200,
+      parTime: 1980,
       briefing: 'Das Herz des Syndicate: Zitadelle Omega. Zwei Festungen mit eigenen Kommandozentralen, Wassergräben, Toren und einem Kommandanten, der an zwei Fronten gleichzeitig angreift.\n\nDu musst BEIDE Kommandozentralen zerstören. Halte deine Basis, während du die schwächere Festung zuerst knackst.\n\nDein Aegis-Drohnenträger schützt Verbündete mit einem Energieschild. Titans sprengen die Tor-Barrieren.',
       tips: [
         'Beide feindlichen Kommandozentralen müssen fallen.',
@@ -1175,7 +1177,7 @@
    *   subtitle: 'Mission 6 · Grasdelta',
    *   biome: 'delta',                          // delta | canyon | archipel | zitadelle
    *   difficulty: 'kommandant',                // Anzeige im Menü
-   *   parTime: 900,                            // Sekunden für den Zeit-Stern
+   *   parTime: 900,                            // Sekunden (Echtzeit, Tempo „Normal“) für den Zeit-Stern
    *   briefing: 'Absatz 1\n\nAbsatz 2',
    *   tips: ['Tipp 1', 'Tipp 2'],
    *   rules: { hqFlag: false, territory: 0, timeLimit: 0, speed: 'normal' }, // optional
@@ -2592,7 +2594,7 @@
           } else this.territoryHold[t] = 0;
         }
       }
-      if (r.timeLimit && this.time >= r.timeLimit) {
+      if (r.timeLimit && this.realTime() >= r.timeLimit) {
         const s = this.teamSectors;
         if (s[0] !== s[1]) return this._win(s[0] > s[1] ? 0 : 1, 'time');
         const v = [0, 0];
@@ -2635,6 +2637,8 @@
       if (x < 0 || y < 0 || x >= this.w || y >= this.h) return null;
       return this.sectors[this.sectorOf[(y | 0) * this.w + (x | 0)]] || null;
     }
+    /** Vergangene Echtzeit in Sekunden (unabhängig vom Spieltempo) */
+    realTime() { return this.time / this.speed; }
     prodInfo(b) {
       if (!b || !b.prod) return null;
       const pl = this.players[b.ctrl];

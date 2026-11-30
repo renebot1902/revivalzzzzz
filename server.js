@@ -10,6 +10,8 @@
  * ===================================================================== */
 'use strict';
 const path = require('path');
+const fs = require('fs');
+const zlib = require('zlib');
 const http = require('http');
 const crypto = require('crypto');
 const express = require('express');
@@ -26,9 +28,32 @@ const GRACE_MS = C.RECONNECT_GRACE * 1000;
 /* ------------------------------- HTTP ------------------------------- */
 const app = express();
 app.disable('x-powered-by');
-app.use((req, res, next) => { res.setHeader('Cache-Control', 'no-cache'); next(); });
-const FILES = { '/': 'index.html', '/index.html': 'index.html', '/game.js': 'game.js', '/client.js': 'client.js' };
-for (const route of Object.keys(FILES)) app.get(route, (req, res) => res.sendFile(path.join(__dirname, FILES[route])));
+// Dateien beim Start einlesen und gzip-komprimieren (3D-Bibliothek Three.js kommt aus node_modules)
+const THREE_DIR = path.dirname(require.resolve('three'));
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
+const FILES = {
+  '/': [path.join(__dirname, 'index.html'), 'no-cache'],
+  '/index.html': [path.join(__dirname, 'index.html'), 'no-cache'],
+  '/game.js': [path.join(__dirname, 'game.js'), 'no-cache'],
+  '/client.js': [path.join(__dirname, 'client.js'), 'no-cache'],
+  '/vendor/three/three.module.js': [path.join(THREE_DIR, 'three.module.js'), 'public, max-age=604800'],
+  '/vendor/three/three.core.js': [path.join(THREE_DIR, 'three.core.js'), 'public, max-age=604800']
+};
+const CACHE = new Map();
+for (const [route, [file, cc]] of Object.entries(FILES)) {
+  const raw = fs.readFileSync(file);
+  CACHE.set(route, { raw, gz: zlib.gzipSync(raw, { level: 9 }), type: TYPES[path.extname(file)] || 'application/octet-stream', cc, etag: '"' + crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16) + '"' });
+}
+app.get(Object.keys(FILES), (req, res) => {
+  const f = CACHE.get(req.path);
+  res.setHeader('Content-Type', f.type);
+  res.setHeader('Cache-Control', f.cc);
+  res.setHeader('ETag', f.etag);
+  res.setHeader('Vary', 'Accept-Encoding');
+  if (req.headers['if-none-match'] === f.etag) return res.status(304).end();
+  if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) { res.setHeader('Content-Encoding', 'gzip'); return res.end(f.gz); }
+  res.end(f.raw);
+});
 app.get('/health', (req, res) => res.json({ ok: true, version: C.VERSION, rooms: rooms.size, clients: clients.size, uptime: Math.round(process.uptime()) }));
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 400 * 1024 });
@@ -218,7 +243,7 @@ function stepRoom(room) {
   }
   if (e.winner !== -1 && room.state === 'playing') {
     room.state = 'ended';
-    broadcast(room, { t: 'end', winner: e.winner, reason: e.winReason, stats: e.stats, time: e.time });
+    broadcast(room, { t: 'end', winner: e.winner, reason: e.winReason, stats: e.stats, time: e.realTime() });
     sendLobby(room);
     console.log('[Raum] ' + room.code + ' Spielende – Sieger: Team ' + e.winner);
   }

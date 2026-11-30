@@ -10,6 +10,8 @@
   <meta name="description" content="SECTOR OVERRIDE – schnelles Echtzeit-Taktikspiel: Sektoren erobern, Fahrer ausschalten, Panzer kapern. Kampagne, Karteneditor & Online-Multiplayer.">
   <title>SECTOR OVERRIDE</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230c1420'/%3E%3Cpath d='M12 44 L32 12 L52 44 Z' fill='none' stroke='%232f9bff' stroke-width='6'/%3E%3Ccircle cx='32' cy='36' r='6' fill='%23ff4257'/%3E%3C/svg%3E">
+  <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js" } }</script>
+  <link rel="modulepreload" href="/vendor/three/three.core.js">
   <style>
 /* =====================================================================
  * SECTOR OVERRIDE – Design (UI, Touch-First, responsiv)
@@ -26,6 +28,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; overscroll-behavior: none; }
 body { touch-action: none; user-select: none; -webkit-user-select: none; }
 #cv { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; touch-action: none; }
+#ov2d { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; pointer-events: none; }
+#vig { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse 120% 100% at 50% 45%, transparent 62%, rgba(4, 8, 12, 0.38) 100%); }
 #app { position: fixed; inset: 0; pointer-events: none; }
 #app > * { pointer-events: auto; }
 .hidden { display: none !important; }
@@ -266,6 +270,8 @@ kbd { background: #1f2c3d; border: 1px solid #3b4d63; border-bottom-width: 2px; 
 </head>
 <body>
   <canvas id="cv"></canvas>
+  <canvas id="ov2d"></canvas>
+  <div id="vig"></div>
 
   <div id="app">
     <!-- ======================= HAUPTMENÜ ======================= -->
@@ -304,7 +310,7 @@ kbd { background: #1f2c3d; border: 1px solid #3b4d63; border-bottom-width: 2px; 
             <label>Basis-Flagge<select id="sk-hqflag"><option value="0">Aus</option><option value="1">An – Flagge an der Basis berühren = Sieg</option></select></label>
             <label>Gebietssieg<select id="sk-territory"></select></label>
             <label>Zeitlimit<select id="sk-time"></select></label>
-            <label>Spieltempo<select id="sk-speed"><option value="slow">Gemütlich</option><option value="normal" selected>Normal</option><option value="fast">Hektisch</option></select></label>
+            <label>Spieltempo<select id="sk-speed"><option value="slow">Gemütlich</option><option value="normal" selected>Normal</option><option value="fast">Zügig</option></select></label>
           </div>
           <button class="big primary wide" id="sk-start">Gefecht starten</button>
         </div>
@@ -355,7 +361,7 @@ kbd { background: #1f2c3d; border: 1px solid #3b4d63; border-bottom-width: 2px; 
             <label>Basis-Flagge<select id="lb-hqflag"><option value="0">Aus</option><option value="1">An</option></select></label>
             <label>Gebietssieg<select id="lb-territory"></select></label>
             <label>Zeitlimit<select id="lb-time"></select></label>
-            <label>Spieltempo<select id="lb-speed"><option value="slow">Gemütlich</option><option value="normal">Normal</option><option value="fast">Hektisch</option></select></label>
+            <label>Spieltempo<select id="lb-speed"><option value="slow">Gemütlich</option><option value="normal">Normal</option><option value="fast">Zügig</option></select></label>
           </div>
         </div>
         <button class="big primary wide" id="lb-start">Schlacht starten</button>
@@ -465,6 +471,6 @@ kbd { background: #1f2c3d; border: 1px solid #3b4d63; border-bottom-width: 2px; 
   </div>
 
   <script src="game.js"></script>
-  <script src="client.js"></script>
+  <script type="module" src="client.js"></script>
 </body>
 </html>
