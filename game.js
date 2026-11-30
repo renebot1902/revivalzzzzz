@@ -228,9 +228,12 @@
   SO.FACTORY_KINDS = ['hq', 'barracks', 'factory', 'lab'];
 
   SO.DIFFICULTIES = {
-    rekrut: { name: 'Rekrut', think: 2.2, prodMult: 0.8, captureSquads: 2, attackAt: 22, firstAttack: 300, micro: 0 },
-    taktiker: { name: 'Taktiker', think: 1.0, prodMult: 1.0, captureSquads: 3, attackAt: 17, firstAttack: 210, micro: 1 },
-    kommandant: { name: 'Kommandant', think: 0.5, prodMult: 1.12, captureSquads: 4, attackAt: 14, firstAttack: 160, micro: 2 }
+    // homeTime: so lange (Echtzeit-Sekunden) bleibt die KI auf ihrer Kartenhälfte und lässt deine Seite in Ruhe
+    // enemyHalf: wie stark sie danach Sektoren auf deiner Seite bevorzugt (1 = normal, kleiner = zurückhaltender)
+    // firstAttack: frühester Großangriff auf deine Kommandozentrale (Echtzeit-Sekunden)
+    rekrut: { name: 'Rekrut', think: 2.2, prodMult: 0.75, captureSquads: 1, attackAt: 24, firstAttack: 540, homeTime: 300, enemyHalf: 0.35, micro: 0 },
+    taktiker: { name: 'Taktiker', think: 1.0, prodMult: 0.95, captureSquads: 2, attackAt: 18, firstAttack: 360, homeTime: 150, enemyHalf: 0.6, micro: 1 },
+    kommandant: { name: 'Kommandant', think: 0.5, prodMult: 1.1, captureSquads: 3, attackAt: 14, firstAttack: 240, homeTime: 60, enemyHalf: 1, micro: 2 }
   };
 
   /* ------------------------------------------------------------------ */
@@ -2889,6 +2892,31 @@
       this.e.command(this.slot, c);
     }
     _setTask(u, task) { u.task = task; u.taskT = this.e.time; }
+    /** Liegt ein Punkt auf der gegnerischen Kartenhälfte? */
+    _theirSide(x, y) {
+      if (!this.myHQ || !this.enemyHQs.length) return false;
+      const dMe = Math.hypot(x - this.myHQ.cx, y - this.myHQ.cy);
+      let dEn = 1e9;
+      for (const h of this.enemyHQs) dEn = Math.min(dEn, Math.hypot(x - h.cx, y - h.cy));
+      return dMe > dEn * 1.05;
+    }
+    /** Würde der Weg dorthin über eine Flagge auf der gegnerischen Hälfte führen (= ungewollt erobern)? */
+    _pathCrossesTheirFlags(u, x, y) {
+      const fl = this._avoidFlags;
+      if (!fl || !fl.length) return false;
+      const p = this.e.findPath(u.def.nav, u.x, u.y, x, y);
+      if (!p) return false;
+      let ax = u.x, ay = u.y;
+      for (const [bx, by] of p) {
+        const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1e-9;
+        for (const f of fl) {
+          const t = U.clamp(((f.x - ax) * dx + (f.y - ay) * dy) / L2, 0, 1);
+          if (Math.hypot(ax + dx * t - f.x, ay + dy * t - f.y) < 1.7) return true;
+        }
+        ax = bx; ay = by;
+      }
+      return false;
+    }
 
     _tactics(mine, enemies, neutralVeh) {
       const e = this.e, me = this.team, micro = this.cfg.micro;
@@ -2947,8 +2975,13 @@
         }
       }
 
+      const rt0 = e.realTime ? e.realTime() : e.time;
+      const early0 = rt0 < (this.cfg.homeTime || 0);
+      this._avoidFlags = early0 ? e.sectorList.filter(s => s.flag && !s.isHQ && s.team !== me && this._theirSide(s.flag.x, s.flag.y)).map(s => s.flag) : null;
+
       // 2) Leere Fahrzeuge kapern
       for (const v of neutralVeh) {
+        if (early0 && this._theirSide(v.x, v.y)) continue;
         if (mine.some(u => u.task && u.task.type === 'hijack' && u.task.id === v.id)) continue;
         const inf = free().filter(u => u.def.cls === 'inf' && u.def.key !== 'pioneer' && Math.hypot(u.x - v.x, u.y - v.y) < (micro ? 16 : 10) && this._reach(u, v.x, v.y))
           .sort((a, b) => (a.def.value - b.def.value) || (Math.hypot(a.x - v.x, a.y - v.y) - Math.hypot(b.x - v.x, b.y - v.y)));
@@ -2989,6 +3022,8 @@
 
       // 5) Sektoren erobern
       const homeX = this.myHQ ? this.myHQ.cx : e.w / 2, homeY = this.myHQ ? this.myHQ.cy : e.h / 2;
+      const rt = e.realTime ? e.realTime() : e.time;          // Echtzeit – unabhängig vom Spieltempo
+      const early = rt < (this.cfg.homeTime || 0);
       const targets = [];
       for (const s of e.sectorList) {
         if (s.isHQ || !s.flag || s.team === me) continue;
@@ -3001,10 +3036,17 @@
         const dHome = Math.hypot(s.flag.x - homeX, s.flag.y - homeY);
         const already = mine.filter(u => u.task && u.task.type === 'capture' && u.task.s === s.id);
         if (this.turtle && dHome > 20 && !already.length) continue;
-        targets.push({ s, val, threat, score: val / (1 + dHome * 0.06) / (1 + threat * 0.25), already });
+        // Kartenhälfte: liegt die Flagge näher an einer gegnerischen Kommandozentrale?
+        let dEnemy = 1e9;
+        for (const h of this.enemyHQs) dEnemy = Math.min(dEnemy, Math.hypot(s.flag.x - h.cx, s.flag.y - h.cy));
+        const theirSide = dHome > dEnemy * 1.05;
+        if (theirSide && early && !already.length) continue;   // Anfangs nicht in dein Gebiet
+        let score = val / (1 + dHome * 0.06) / (1 + threat * 0.25);
+        if (theirSide) score *= this.cfg.enemyHalf || 1;
+        targets.push({ s, val, threat, score, already });
       }
       targets.sort((a, b) => b.score - a.score);
-      const squads = this.cfg.captureSquads + (e.time < 120 ? 1 : 0);
+      const squads = this.cfg.captureSquads + (rt < 120 ? 1 : 0);
       let active = targets.filter(t => t.already.length).length;
       for (const tg of targets) {
         if (active >= squads && !tg.already.length) continue;
@@ -3019,6 +3061,7 @@
         for (const u of pool) {
           if (got >= need && squad.length) break;
           if (squad.length >= 5) break;
+          if (early && this._pathCrossesTheirFlags(u, f.x, f.y)) continue;
           squad.push(u); got += u.def.value;
         }
         if (squad.length) {
@@ -3033,7 +3076,7 @@
       const armyV = army.reduce((a, u) => a + u.def.value, 0);
       const enemyArmyV = enemies.reduce((a, u) => a + u.def.value, 0);
       const threshold = Math.max(this.cfg.attackAt, micro >= 1 ? enemyArmyV * 1.1 + 8 : 0);
-      if (!this.turtle && this.enemyHQs.length && e.time >= (this.cfg.firstAttack || 0) && army.length >= 5 && (armyV >= threshold || (e.time > 720 && army.length >= 10)) && e.time - this.lastWave > (micro >= 2 ? 30 : 45)) {
+      if (!this.turtle && this.enemyHQs.length && rt >= (this.cfg.firstAttack || 0) && army.length >= 5 && (armyV >= threshold || (rt > 1200 && army.length >= 10)) && e.time - this.lastWave > (micro >= 2 ? 30 : 45)) {
         this.lastWave = e.time;
         let target = this.enemyHQs[0], td = 1e9;
         for (const h of this.enemyHQs) { const d = Math.hypot(h.cx - homeX, h.cy - homeY) + h.hp / 100; if (d < td) { td = d; target = h; } }
@@ -3076,9 +3119,10 @@
           const d = eHQ ? Math.hypot(s.flag.x - eHQ.cx, s.flag.y - eHQ.cy) : 0;
           if (d < fd) { fd = d; front = s.flag; }
         }
-        const pt = (this.turtle && this.myHQ) ? this.myHQ.exit : (front || (this.myHQ ? this.myHQ.exit : null));
+        let pt = (this.turtle && this.myHQ) ? this.myHQ.exit : (front || (this.myHQ ? this.myHQ.exit : null));
+        if (pt && this._avoidFlags && this._avoidFlags.length && this.myHQ && pt !== this.myHQ.exit && this._pathCrossesTheirFlags(rest[0], pt.x, pt.y)) pt = this.myHQ.exit;
         if (pt) {
-          const go = rest.filter(u => Math.hypot(u.x - pt.x, u.y - pt.y) > 4 && this._reach(u, pt.x, pt.y));
+          const go = rest.filter(u => Math.hypot(u.x - pt.x, u.y - pt.y) > 4 && this._reach(u, pt.x, pt.y) && !(this._avoidFlags && this._avoidFlags.length && this._pathCrossesTheirFlags(u, pt.x, pt.y)));
           go.forEach(u => this._setTask(u, { type: 'rally' }));
           if (go.length) this._cmd(go, { t: 'move', x: pt.x + (this.rng() - 0.5) * 3, y: pt.y + (this.rng() - 0.5) * 3 });
         }
